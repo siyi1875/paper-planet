@@ -1,0 +1,17 @@
+{
+  "ici": {
+    "period": "2026-11-18",
+    "url": "https://www.ici.org/research/stats/combined_flows",
+    "values": {"domestic": 38.23, "world": 17.614, "bond": -5.115, "commodity": 0.289}
+  },
+  "treasury": {
+    "period": "2026-09",
+    "url": "https://home.treasury.gov/news/press-releases/sb0693/",
+    "values": {"foreignBuyingUs": 186.7, "usBuyingForeign": 31.4}
+  },
+  "gold": {
+    "period": "2026-10",
+    "url": "https://www.gold.org/goldhub/research/gold-etfs-holdings-and-flows/2026/11",
+    "values": {"netFlow": 2.7, "aumChange": -6}
+  }
+}

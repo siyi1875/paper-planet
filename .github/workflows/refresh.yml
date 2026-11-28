@@ -19,23 +19,85 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
+      - name: Configure Pages
+        id: pages
+        uses: actions/configure-pages@v5
+      - name: Restore last published editions
+        id: editions
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            site/data/events.json
+            site/markets/data/snapshot.json
+            site/markets/data/reports.json
+          key: pages-editions-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: pages-editions-v1-
+      - name: Recover published editions on a cold cache
+        if: ${{ !steps.editions.outputs.cache-matched-key }}
+        env:
+          PAGES_URL: ${{ steps.pages.outputs.base_url }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          from urllib.request import urlopen
+
+          def news_stamp(data):
+              return (data["day"]["iso"], data["day"]["updated"]) if len(data["events"]) >= 12 else ()
+
+          files = {
+              "data/events.json": news_stamp,
+              "markets/data/snapshot.json": lambda data: (data["dates"][-1], data["updated"]),
+              "markets/data/reports.json": lambda data: (data.get("checkedAt", ""),),
+          }
+          for name, stamp in files.items():
+              path = Path("site") / name
+              try:
+                  with urlopen(os.environ["PAGES_URL"].rstrip("/") + "/" + name, timeout=12) as response:
+                      content = response.read()
+                  fresh, previous = json.loads(content), json.loads(path.read_bytes())
+                  if stamp(fresh) > stamp(previous):
+                      path.write_bytes(content)
+              except Exception as error:
+                  print(f"::notice::Using the repository seed for {name}: {error}")
+          PY
       - name: Build the edition from GDELT
-        run: python scripts/build_events.py --out site/data/events.json --hours 3 --count 30
-      - name: Show what was picked
-        run: python -c "import json;d=json.load(open('site/data/events.json'));print(d['day'],d['meta']);[print(' ',e['flag'],e['tone'],e['icon'],'|',e['place'],'-',e['title']) for e in d['events']]"
-      - uses: actions/configure-pages@v5
+        timeout-minutes: 8
+        continue-on-error: true
+        run: |
+          if python scripts/build_events.py --out "$RUNNER_TEMP/events.json" --hours 3 --count 30; then
+            mv "$RUNNER_TEMP/events.json" site/data/events.json
+          else
+            echo "::warning::News refresh failed; keeping the previous news edition."
+          fi
+      - name: Refresh market data and publisher releases
+        timeout-minutes: 6
+        continue-on-error: true
+        run: python scripts/refresh_markets.py ${{ github.event_name == 'workflow_dispatch' && '--force' || '' }}
+      - name: Save editions for the next run
+        continue-on-error: true
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            site/data/events.json
+            site/markets/data/snapshot.json
+            site/markets/data/reports.json
+          key: ${{ steps.editions.outputs.cache-primary-key }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
 
   deploy:
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     environment:

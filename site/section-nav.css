@@ -1,0 +1,21 @@
+.section-nav {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  align-items: center;
+}
+.section-nav a {
+  border-radius: 5px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 8px 11px;
+  text-decoration: none;
+}
+.section-nav a:hover, .section-nav a[aria-current="page"] {
+  background: #dfe8dc;
+}
+@media (max-width: 560px) {
+  .masthead:has(.section-nav) { height: auto; flex-wrap: wrap; padding-block: 8px; }
+  .section-nav { order: 3; width: 100%; padding-top: 3px; border-top: 1px solid var(--line); }
+}

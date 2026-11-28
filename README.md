@@ -96,3 +96,26 @@ locations without affecting read progress.
 The globe uses a small native WebGL renderer for texture and atmospheric lighting,
 with the vector atlas as a fallback when WebGL is unavailable. The pale studio
 composition and lighting references are documented in `DESIGN.md`.
+
+
+## Markets
+
+Market Currents is served at `markets/` alongside the World edition. GitHub Pages
+serves the JSON snapshots and assets directly. The existing **Refresh Paper Planet**
+workflow still checks GDELT every three hours. It checks market prices and publisher
+releases about once a day, with an immediate check on a manual workflow run.
+
+- **Market prices and macro series** use Yahoo Finance, FRED and CoinGecko inputs.
+  The map recomputes valuations and implied routes from the published snapshot.
+  Monthly source series and fixed market-size and money-stock assumptions are
+  disclosed in Methodology. A daily run does not create new observations for these.
+- **Reports** keep the source's own dates. ICI fund-flow estimates are weekly,
+  U.S. Treasury TIC securities purchases are monthly, and the World Gold Council
+  panel uses its monthly gold ETF report. A blocked source or a changed release
+  format keeps that source's last usable figures, with a status note in the UI.
+- **Gold story** and its PNG are an archived October 2026 example. Its figures
+  and link remain tied to that report as the Gold detail panel refreshes.
+
+Refresh from a local checkout with `python scripts/refresh_markets.py --force`.
+Use `--data-dir /tmp/paper-planet-market-preview` with a copy of the bundled JSON
+files to try a refresh without changing the checked-in seed files.
