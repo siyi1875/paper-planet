@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How Market Currents Estimates M2 and Asset Flows | Paper Planet</title>
+  <meta name="description" content="See which regions count toward M2, how Paper Planet estimates changes in asset values and why modeled routes can differ from published fund flows.">
+  <link rel="canonical" href="https://paperplanet.app/markets/methodology/">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../fonts.css">
+  <link rel="stylesheet" href="../style.css">
+  <style>
+    main { max-width: 43rem; margin: auto; padding: 2rem 1.3rem 4rem; font-size: 1rem; line-height: 1.6; }
+    nav { display: flex; flex-wrap: wrap; gap: 1rem; font-size: .9rem; }
+    h1 { font: 400 clamp(2.3rem, 6vw, 3.5rem)/1.05 var(--display); margin: 2rem 0 1rem; }
+    a { color: var(--accent); text-underline-offset: .18em; }
+    p { margin: .8rem 0; }
+    main > p { margin-bottom: 1.6rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <nav aria-label="Sections"><a href="../../">Paper Planet</a><a href="../">Market Currents</a></nav>
+    <h1>How we estimate M2 and model market flows</h1>
+    <p>The arrows on the <a href="../">Market Currents map</a> show how gains in one market line up with losses in another. A price change can affect the value of every outstanding share, even if only a few shares traded.</p>
+    <section class="card">
+      <h2>Does an arrow from stocks to gold mean investors bought gold?</h2>
+      <p>No. Imagine stocks lose $10 billion in value, gold gains $6 billion and everything else stays flat. The model draws a $6 billion route from stocks to gold. The remaining $4 billion goes to net tracked change. The same picture could arise even if no investor sold stocks to buy gold.</p>
+      <p>Each day, we match the smaller of total gains and total losses. Each route gets the matched amount multiplied by the source’s share of losses and the destination’s share of gains. Weekly and monthly views sum 5 and 21 daily changes respectively. A route can run both ways over that period.</p>
+    </section>
+    <section class="card">
+      <h2>Which regions count toward M2?</h2>
+      <p>The estimate combines the United States, the euro area, China and Japan in U.S. dollars. We interpolate between monthly <a href="https://fred.stlouisfed.org/series/M2SL">U.S. M2 observations from FRED</a>. For the other three regions, we use approximate local money stocks and convert them at daily exchange rates.</p>
+      <p>A stronger euro can therefore raise the dollar estimate even if the euro money stock stays flat. The U.K. pound on the map uses M4 and sits outside this four-region total.</p>
+    </section>
+    <section class="card">
+      <h2>Where do the asset values come from?</h2>
+      <p>We scale approximate market sizes using price series from <a href="https://finance.yahoo.com/">Yahoo Finance</a>. The S&amp;P 500 and ACWX represent U.S. and international equities. GOVT and BNDX track bonds, and DBC tracks commodities. For gold, we multiply estimated above-ground holdings by the COMEX price per ounce.</p>
+      <p>We estimate historical crypto values from Bitcoin and Ether prices and scale them to the total market value from <a href="https://www.coingecko.com/">CoinGecko</a>. Refreshing the market size estimates can change earlier values.</p>
+    </section>
+    <section class="card">
+      <h2>Where can I check reported flows?</h2>
+      <p>For fund flows and ETF issuance, see the <a href="https://www.ici.org/research/stats/combined_flows">Investment Company Institute</a>. For cross-border securities purchases, see <a href="https://home.treasury.gov/data/treasury-international-capital-tic-system">U.S. Treasury TIC</a>. The <a href="https://www.gold.org/goldhub/data/gold-etfs-holdings-and-flows">World Gold Council</a> tracks physically backed gold ETFs.</p>
+      <p>Check the reporting dates on each series. The map updates roughly daily, while publishers release their figures on separate schedules.</p>
+      <a href="../#reportedTitle">View the published flow reports</a>
+    </section>
+  </main>
+</body>
+</html>

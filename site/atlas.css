@@ -96,6 +96,8 @@ h1 em{font-style:italic;color:var(--muted)}
 .row:hover,.row.is-linked{background:#fbfaf6c0}
 .row:hover h4,.row.is-linked h4{color:var(--tone)}
 .is-seen h4,.is-seen h3{color:var(--muted)}
+.atlas-guide{margin:18px 0 0;padding:14px 0;border-top:1px solid var(--line);font-size:13px;line-height:1.55;color:var(--muted)}
+.atlas-guide a{color:var(--deep);text-underline-offset:3px}
 .empty{padding:24px 8px;line-height:1.6;font-size:14px;color:var(--muted)}
 
 /* ---------- story view ---------- */

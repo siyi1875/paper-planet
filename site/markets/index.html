@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Market Currents · Paper Planet</title>
-  <meta name="description" content="See what moved across markets and explore published investor flow data.">
+  <title>M2 Money Supply, Asset Moves &amp; Fund Flows | Paper Planet</title>
+  <meta name="description" content="Compare estimated changes in M2, stocks, bonds, gold and crypto on the Market Currents map. Check published fund flows alongside the model.">
+  <link rel="canonical" href="https://paperplanet.app/markets/">
   <meta name="theme-color" content="#f4f3ee">
   <link rel="stylesheet" href="../fonts.css">
   <link rel="stylesheet" href="style.css">
@@ -30,8 +31,9 @@
   <main class="app">
     <div class="market-intro">
       <div class="market-brief">
-        <h1 id="storyText">Reading market data…</h1>
-        <p id="briefPeriod" class="brief-period"></p>
+        <h1 class="k">Market Currents · M2 and asset moves</h1>
+        <p id="storyText">Compare changes in market value</p>
+        <p id="briefPeriod" class="brief-period"><!-- moves:start -->Estimated USD values across money, stocks, bonds, gold, commodities and crypto<!-- moves:end --></p>
         <p id="sharedNotice" class="brief-period" role="status" hidden></p>
       </div>
       <dl class="summary">
@@ -146,6 +148,8 @@
         <section class="card">
           <div class="card-h"><h2>Largest modeled routes</h2></div>
           <ol class="currents" id="currents"></ol>
+          <p class="report-note">Arrows match estimated gains and losses across markets. They cannot tell us who traded or where cash went.</p>
+          <a class="feature-source" href="methodology/">How we estimate M2 and model market flows</a>
         </section>
         <section class="card" id="newsSection" hidden>
           <div class="card-h"><h2>Economy in the news</h2></div>

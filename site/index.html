@@ -3,7 +3,10 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="Explore world news by where it happens. An interactive atlas of headlines from around the planet, refreshed every three hours.">
-<title>Paper Planet — The world, unfolding.</title>
+<title>Interactive World News Map &amp; 3D Globe | Paper Planet</title>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebSite","name":"Paper Planet","url":"https://paperplanet.app/","inLanguage":"en"}
+</script>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <meta name="theme-color" content="#efeee8">
@@ -43,7 +46,7 @@
   <div id="edition-view">
     <div class="front-top">
       <div class="mobile-live" id="mobile-live"></div>
-      <h1>The world, <em>unfolding.</em></h1>
+      <h1>World news <em>map</em></h1>
       <div class="mixbar" id="mixbar">
         <div class="mix-caption"><span>Topic mix</span><span id="mix-readout"></span></div>
         <div class="mixbar-glass" id="mix-glass" title="Slide between two topics to blend them; drag a topic to move it">
@@ -70,7 +73,9 @@
       </div>
     </div>
     <div id="lead"></div>
-    <div id="front-rest"><div id="secondary"></div><div id="story-list"></div></div>
+    <div id="front-rest"><div id="secondary"></div><div id="story-list"><!-- edition:start --><!-- edition:end --></div>
+      <p class="atlas-guide">Paper Planet maps headlines from the <a href="https://www.gdeltproject.org/">GDELT Project</a> on an interactive globe. Select a location for the original publisher’s coverage. For stocks, bonds, gold and crypto, explore the <a href="markets/">market map and fund flow reports</a>.</p>
+    </div>
   </div>
   <article id="story-view" hidden></article>
   <div class="editorial-footer"><span id="footer-note"></span><form class="signup" id="signup" hidden><input type="email" id="signup-email" placeholder="The world in 5 stories, every Monday" aria-label="Email for the weekly 5 stories" required><button type="submit" aria-label="Subscribe">→</button></form><button id="random-button" class="text-button">Surprise me <svg class="arrow-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14"/></svg></button></div>

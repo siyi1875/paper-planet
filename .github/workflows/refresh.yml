@@ -92,6 +92,8 @@ jobs:
             site/markets/data/snapshot.json
             site/markets/data/reports.json
           key: ${{ steps.editions.outputs.cache-primary-key }}
+      - name: Render the published edition and market snapshot into HTML
+        run: python scripts/render_summaries.py
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

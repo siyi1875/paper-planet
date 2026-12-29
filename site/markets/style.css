@@ -49,7 +49,7 @@ button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke
   min-height: 110px;
   padding: 18px 0;
 }
-.market-brief h1 { font: 400 40px/1.04 var(--display); letter-spacing: -.026em; text-wrap: balance; }
+.market-brief #storyText { margin-top: 5px; font: 400 40px/1.04 var(--display); letter-spacing: -.026em; text-wrap: balance; }
 .market-brief em, .map-header em { font-weight: 400; color: #566d60; }
 .brief-period { margin-top: 7px; color: var(--muted); font-size: 13px; line-height: 1.35; }
 .brief-period:empty { display: none; }
@@ -309,7 +309,7 @@ dialog .fine { color: var(--muted); font-size: 12px; }
 #shareStatus:empty { display: none; }
 
 @media (max-width: 1210px) {
-  .market-brief h1 { font-size: 32px; }
+  .market-brief #storyText { font-size: 32px; }
   .summary dd { font-size: 22px; }
   .summary div { padding-inline: 1.2vw; }
   .app { padding-inline: 18px; }
@@ -317,7 +317,7 @@ dialog .fine { color: var(--muted); font-size: 12px; }
 }
 @media (max-width: 940px) {
   .app { grid-template-columns: minmax(0,1fr); --field-height: clamp(370px, 54vw, 490px); }
-  .market-brief h1 { font-size: 28px; }
+  .market-brief #storyText { font-size: 28px; }
   .summary dd { font-size: 19px; }
   .side { margin-top: 24px; }
   .poolcard { max-height: none; overflow: visible; padding-right: 0; }
@@ -328,7 +328,7 @@ dialog .fine { color: var(--muted); font-size: 12px; }
 }
 @media (max-width: 750px) {
   .market-intro { align-items: stretch; flex-direction: column; gap: 14px; }
-  .market-brief h1 { font-size: 32px; }
+  .market-brief #storyText { font-size: 32px; }
   .summary { justify-content: space-between; }
   .summary div { padding-left: 4vw; }
   .summary div:first-child { border: 0; padding-left: 0; }
@@ -344,7 +344,7 @@ dialog .fine { color: var(--muted); font-size: 12px; }
 @media (max-width: 630px) {
   .app { padding: 0 12px 30px; --field-height: clamp(430px, 127vw, 600px); }
   .market-intro { padding: 16px 3px; }
-  .market-brief h1 { font-size: 28px; }
+  .market-brief #storyText { font-size: 28px; }
   .brief-period { font-size: 12px; margin-top: 4px; }
   .summary dt { font-size: 11px; }
   .map-header { height: 52px; padding: 0 12px; gap: 7px; }
@@ -363,7 +363,7 @@ dialog .fine { color: var(--muted); font-size: 12px; }
 }
 @media (max-width: 370px) {
   .app { padding-inline: 7px; }
-  .market-brief h1 { font-size: 25px; }
+  .market-brief #storyText { font-size: 25px; }
   .summary div { padding-left: 2vw; }
   .summary dt { font-size: 10px; }
   .header-actions button { padding-inline: 2px; font-size: 11px; }
