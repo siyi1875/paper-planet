@@ -1,4 +1,4 @@
-/* M2 Flow — a cross-asset market monitor. */
+/* Market Currents — a cross-asset market monitor. */
 (() => {
   "use strict";
 
@@ -39,13 +39,15 @@
   const fmtT = (v) => (Math.abs(v) >= 1 ? `$${v.toFixed(2)}T` : `$${(v * 1000).toFixed(0)}B`);
   const fmtFlow = (v) => {
     const a = Math.abs(v), s = v < 0 ? "−" : "";
+    if (a === 0) return "$0";
+    if (a < 0.0000005) return "<$1M";
     if (a >= 1) return `${s}$${a.toFixed(2)}T`;
     if (a >= 0.01) return `${s}$${(a * 1000).toFixed(0)}B`;
     if (a >= 0.001) return `${s}$${(a * 1000).toFixed(1)}B`;
     return `${s}$${(a * 1e6).toFixed(0)}M`;
   };
-  const fmtSigned = (v) => (v >= 0 ? "+" : "") + fmtFlow(v);
-  const fmtPct = (v) => `${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(2)}%`;
+  const fmtSigned = (v) => (v > 0 ? "+" : "") + fmtFlow(v);
+  const fmtPct = (v) => Math.abs(v) < .00005 ? "0.00%" : `${v > 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(2)}%`;
   const fmtDate = (iso, opts = { weekday: "short", month: "short", day: "numeric", year: "numeric" }) =>
     new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", { ...opts, timeZone: "UTC" });
   const shortDate = (iso) => fmtDate(iso, { month: "short", day: "numeric", year: "numeric" });
@@ -60,7 +62,7 @@
     data: null, idx: 1, win: WINDOWS[windowFromLink] ? windowFromLink : 1, reports: {},
     pools: [], byId: {}, factors: {}, flowsAll: [], rain: [], evap: [],
     streams: [], net: 0, moved: 0,
-    hover: null, selected: null, playing: false, playTimer: null,
+    unit: "pct", paused: motion.matches, compare: null, hover: null, selected: null, playing: false, playTimer: null,
   };
   const well = { id: "well", x: 0, y: 0, radius: 8, color: GAIN };
   const wrap = $("fluidWrap"), canvas = $("fluid"), context = canvas.getContext("2d");
@@ -78,7 +80,18 @@
     return response.json();
   }
 
-  async function load() {
+  async function readSnapshot(force) {
+    const endpoint = document.body.dataset.endpoint;
+    if (endpoint) {
+      try {
+        const response = await fetch(endpoint + (force ? "?refresh=1" : ""), {cache:"no-store"});
+        if (response.ok) return await response.json();
+      } catch { /* A static preview still has a local snapshot. */ }
+    }
+    return readData("snapshot.json");
+  }
+
+  async function load(force = false) {
     const badge = $("liveBadge");
     if (badge.disabled) return;
     badge.disabled = true;
@@ -92,16 +105,31 @@
         : "Published reports are temporarily unavailable.";
     });
     try {
-      const data = await readData("snapshot.json");
+      const data = await readSnapshot(force);
+      const ids = new Set(data.pools?.map(p => p.id));
+      if (!Number.isFinite(Date.parse(data.updated)) || !Array.isArray(data.dates) || data.dates.length < 22 ||
+          !Object.keys(POOL_COLORS).every(id => ids.has(id)) ||
+          data.pools.some(p => p.sizes?.length !== data.dates.length || p.sizes.some(v => !Number.isFinite(v) || v <= 0)) ||
+          !data.factors?.length || data.factors.some(f => f.values?.length !== data.dates.length || !f.values.every(Number.isFinite))) {
+        throw Error("Incomplete snapshot");
+      }
       if (data.updated !== S.data?.updated) applySnapshot(data);
       const published = new Date(data.updated);
       $("liveText").textContent = `Data through ${fmtDate(data.dates.at(-1), { month: "short", day: "numeric" })}`;
       badge.title = `Market snapshot generated ${published.toISOString()}. Reload published data.`;
       badge.className = "live snapshot";
+      if (Date.now() - published.getTime() > 48 * 3600000 || Date.now() - Date.parse(data.dates.at(-1)) > 4 * 86400000) {
+        badge.classList.add("error");
+        $("liveText").textContent = "Last data · " + shortDate(data.dates.at(-1));
+      }
     } catch {
       $("liveText").textContent = S.data ? "Using last loaded snapshot" : "Snapshot unavailable";
       badge.className = "live error";
-      if (!S.data) $("storyText").textContent = "Market data is temporarily unavailable";
+      if (!S.data) {
+        $("storyText").textContent = "Market data is temporarily unavailable";
+        $("briefPeriod").textContent = "Use the refresh button above to try again.";
+        $("liveText").textContent = "Retry";
+      }
     } finally {
       await reports;
       badge.disabled = false;
@@ -113,11 +141,18 @@
     const selectedId = initial ? shared.get("asset") : S.selected?.id;
     const previousDate = S.data?.dates[S.idx];
     const wasAtEnd = !S.data || S.idx === S.data.dates.length - 1;
+    const compareId = initial ? shared.get("compare") : S.compare?.id;
     S.data = data;
+    $("usM2Date").textContent = data.meta?.usM2Through
+      ? `Last U.S. release in this snapshot covers ${reportPeriod(data.meta.usM2Through)}. Later dates hold this value constant.`
+      : "Older snapshots may extrapolate the last monthly change.";
     S.hover = null;
     buildPools();
     S.selected = selectedId ? S.pools.find((pool) => pool.id === selectedId) || null : null;
+    S.compare = S.selected && compareId !== selectedId ? S.pools.find(p => p.id === compareId) || null : null;
+    $("rankings").hidden = Boolean(S.selected);
     $("poolCard").hidden = !S.selected;
+    if (S.selected && initial) poolTrigger = S.selected.label;
     if (S.selected) S.selected.label.setAttribute("aria-pressed", "true");
     const slider = $("daySlider");
     slider.disabled = false;
@@ -136,12 +171,14 @@
         : shared.has("start") && shared.get("start") !== start
           ? "The linked comparison date is unavailable. Showing the available window."
           : "";
+      if (S.idx < S.win) notice.textContent = "The linked window starts before available history. Showing the first complete window.";
       notice.hidden = !notice.textContent;
     }
     $("shareView").disabled = false;
+    $("units").querySelectorAll("button").forEach(button => { button.disabled = false; });
     $("exploreGold").disabled = !S.byId.gold;
     syncWindowButtons();
-    $("dateFirst").textContent = fmtDate(data.dates[0], { month: "short", day: "numeric" });
+
     $("dateLast").textContent = fmtDate(data.dates.at(-1), { month: "short", day: "numeric" });
     setDay(S.idx);
   }
@@ -170,7 +207,9 @@
         el.type = "button";
         el.setAttribute("aria-controls", "poolCard");
         el.setAttribute("aria-pressed", String(S.selected?.id === p.id));
-        el.addEventListener("click", () => select(p, el));
+        el.addEventListener("click", () => select(S.selected === p ? null : p, el));
+        el.addEventListener("focus", () => { if (el.matches(":focus-visible")) setHover(p); });
+        el.addEventListener("blur", () => setHover(null));
         el.addEventListener("mouseenter", () => setHover(p));
         el.addEventListener("mouseleave", () => setHover(null));
       }
@@ -249,7 +288,12 @@
   }
 
   function setDay(i) {
-    S.idx = clamp(i, 1, S.data.dates.length - 1);
+    const min = Math.min(S.win, S.data.dates.length - 1);
+    S.idx = clamp(i, min, S.data.dates.length - 1);
+    $("daySlider").min = min;
+    $("prevDay").disabled = S.idx === min;
+    $("latestDay").disabled = $("nextDay").disabled = S.idx === S.data.dates.length - 1;
+    $("dateFirst").textContent = fmtDate(S.data.dates[min], { month: "short", day: "numeric" });
     $("daySlider").value = S.idx;
     computeDay();
     renderPanels();
@@ -270,24 +314,24 @@
 
   function layout() {
     const { w, h } = view;
-    const L = w / h < 0.95 ? LAYOUTS.tall : LAYOUTS.wide;
+    const L = w <= 606 ? LAYOUTS.tall : LAYOUTS.wide;
     const s = Math.min(w / L.W, h / L.H);
-    const ox = (w - L.W * s) / 2, oy = (h - L.H * s) / 2;
-    document.body.classList.toggle("compact", s < 0.55);
+
+    document.body.classList.toggle("compact", w < 780 || h < 415);
     const start = Math.max(0, S.idx - S.win);
     const largest = Math.max(1, ...S.pools.map((pool) => pool.sizes.at(-1)));
-    const maxRadius = clamp(52 * s, 14, 33);
+    const maxRadius = clamp(58 * s, 16, 39);
     for (const pool of S.pools) {
       const [x, y] = L.pos[pool.id] || [0.5, 0.5];
-      pool.x = ox + x * L.W * s;
-      pool.y = oy + y * L.H * s;
-      pool.baseRadius = Math.max(6, maxRadius * Math.sqrt(pool.sizes[start] / largest));
+      pool.x = x * w;
+      pool.y = y * h;
+      pool.baseRadius = Math.max(8, maxRadius * Math.sqrt(pool.sizes[start] / largest));
       // Amplify small moves while bounding large ones so nearby nodes stay clear.
       pool.targetRadius = pool.baseRadius * (1 + .28 * Math.tanh(pool.pct / .008));
       pool.radius = Math.max(pool.baseRadius, pool.targetRadius);
     }
-    well.x = ox + L.well[0] * L.W * s;
-    well.y = oy + L.well[1] * L.H * s;
+    well.x = L.well[0] * w;
+    well.y = L.well[1] * h;
     well.radius = clamp(17 * s, 6, 10);
     for (const stream of S.streams) buildRoute(stream);
     updateMapFocus();
@@ -356,6 +400,17 @@
 
   function updateMapFocus() {
     placeLabels();
+    const focus = focusOf();
+    const hint = $("focusHint");
+    hint.textContent = focus ? focus.name : "Select an asset to explore its routes";
+    if (focus) {
+      for (const [side, name] of [["to", "in"], ["from", "out"]]) {
+        const key = document.createElement("span");
+        key.className = "key-" + name;
+        key.textContent = S.streams.filter(f => f[side] === focus).length + " " + name;
+        hint.append(key);
+      }
+    }
     requestFrame();
   }
 
@@ -413,7 +468,7 @@
   }
 
   function routeOpacity(stream) {
-    return (0.17 + stream.weight * 0.53) * (1 - focusBlend * 0.65);
+    return ((S.streams.length > 75 ? 0.10 : 0.19) + stream.weight * 0.6) * (1 - focusBlend * 0.65);
   }
 
   function packetOpacity(stream) {
@@ -423,7 +478,7 @@
   function stepImpacts(dt) {
     for (const pool of S.pools) {
       const impact = pool.impact;
-      if (motion.matches) {
+      if (S.paused) {
         impact.shake = impact.velocity = impact.flash = 0;
         continue;
       }
@@ -432,7 +487,7 @@
       impact.flash *= Math.exp(-dt / 0.10);
       if (impact.flash < 0.005) impact.flash = 0;
     }
-    if (motion.matches || !dt) return;
+    if (S.paused || !dt) return;
 
     for (const stream of S.streams) {
       if (stream.to === well || !stream.length) continue;
@@ -469,7 +524,7 @@
     c.globalAlpha = markerOpacity;
     c.lineWidth = 0.9 + stream.weight * 0.5 + highlight * 0.45;
     drawMarker(stream, stream.length * 0.72, 3.5 + stream.weight * 2.5 + highlight);
-    if (motion.matches) return;
+    if (S.paused) return;
     c.strokeStyle = "#fffef9";
     c.lineWidth = 1.3 + stream.weight + highlight * 0.85;
     const phase = (elapsed * PACKET_SPEED + stream.offset) % PACKET_SPACING;
@@ -483,7 +538,7 @@
     const highlight = routeHighlight(stream);
     if (!highlight || !stream.length) return;
     const c = context;
-    c.strokeStyle = "#d8f5e7";
+    c.strokeStyle = stream.to.focusWeight > stream.from.focusWeight ? "#aef4d2" : "#ffdda8";
     c.globalAlpha = highlight;
     c.lineWidth = 0.7 + stream.weight * 1.65 + highlight * 1.4;
     c.stroke(stream.path);
@@ -498,11 +553,20 @@
     for (const neighbor of pool.neighbors || []) related = Math.max(related, neighbor.focusWeight || 0);
     const opacity = 1 - Math.max(0, focusBlend - related) * 0.48;
     c.globalAlpha = opacity;
-    c.fillStyle = "#102923";
+    const flash = impact?.flash || 0;
+    const halo = c.createRadialGradient(pool.x, pool.y, radius * .5, pool.x, pool.y, radius + 14);
+    halo.addColorStop(0, color);
+    halo.addColorStop(1, color + "00");
+    c.globalAlpha = opacity * (.32 + weight * .45 + flash * .2);
+    c.fillStyle = halo;
+    c.beginPath();
+    c.arc(pool.x, pool.y, radius + 14, 0, Math.PI * 2);
+    c.fill();
+    c.globalAlpha = opacity;
+    c.fillStyle = "#0b2521";
     c.strokeStyle = pool.delta > 0 ? GAIN : pool.delta < 0 ? LOSS : color;
     const shake = impact?.shake || 0;
     const angle = impact?.angle || 0;
-    const flash = impact?.flash || 0;
     const x = pool.x + Math.cos(angle) * shake;
     const y = pool.y + Math.sin(angle) * shake;
     c.lineWidth = 1 + weight + flash * 1.2;
@@ -523,9 +587,9 @@
     }
 
     c.fillStyle = color;
-    c.globalAlpha = opacity * 0.22;
+    c.globalAlpha = opacity * (.34 + .16 * weight);
     c.beginPath();
-    c.arc(x, y, radius * 0.73, 0, Math.PI * 2);
+    c.arc(x, y, radius * 0.8, 0, Math.PI * 2);
     c.fill();
 
     if (flash > 0) {
@@ -538,7 +602,7 @@
     c.fillStyle = color;
     c.globalAlpha = opacity;
     c.beginPath();
-    c.arc(x, y, radius > 11 ? 2.6 : 1.7, 0, Math.PI * 2);
+    c.arc(x, y, radius > 11 ? 3.3 : 2.3, 0, Math.PI * 2);
     c.fill();
   }
 
@@ -559,16 +623,16 @@
 
   function placeLabels() {
     const focus = focusOf();
-    for (const pool of S.pools) {
-      if (!pool.label) continue;
-      const x = clamp(pool.x - pool.label.offsetWidth / 2, 4, Math.max(4, view.w - pool.label.offsetWidth - 4));
-      const y = Math.min(pool.y + pool.radius + 7, view.h - pool.label.offsetHeight - 4);
+    const labels = S.pools.map(p => [p, p.label.offsetWidth, p.label.offsetHeight]);
+    for (const [pool, width, height] of labels) {
+      const x = clamp(pool.x - width / 2, 4, Math.max(4, view.w - width - 4));
+      const y = Math.min(pool.y + pool.radius + 7, view.h - height - 4);
       pool.label.style.transform = `translate(${x}px, ${y}px)`;
       pool.label.classList.toggle("dim", !!focus && pool !== focus && !pool.neighbors?.has(focus));
       pool.label.classList.toggle("pool-focus", pool === focus);
     }
     if (well.label) {
-      well.label.style.transform = `translate(${well.x + well.radius + 10}px, ${well.y}px) translateY(-50%)`;
+      well.label.style.transform = `translate(${Math.min(well.x + well.radius + 10, view.w - well.label.offsetWidth - 5)}px, ${well.y}px) translateY(-50%)`;
       well.label.classList.toggle("dim", !!focus && !well.neighbors?.has(focus));
     }
   }
@@ -592,8 +656,8 @@
 
   // ================================================================== panels
   function renderPanels() {
-    const d = S.data, i = S.idx, j = Math.max(0, i - S.win);
-    $("dateLabel").textContent = fmtDate(d.dates[i]) + (S.win > 1 ? ` · vs ${fmtDate(d.dates[j], { month: "short", day: "numeric" })}` : "");
+    const d = S.data, i = S.idx;
+    $("dateLabel").textContent = shortDate(d.dates[i]);
     $("daySlider").setAttribute("aria-valuetext", fmtDate(d.dates[i]));
     $("statTotal").textContent = `$${S.pools.reduce((s, p) => s + p.sizes[i], 0).toFixed(1)}T`;
     const m2Pools = ["usd", "eur", "cny", "jpy"].map((id) => S.byId[id]);
@@ -608,56 +672,59 @@
 
     const top = S.flowsAll.slice(0, 7), mx = top[0]?.amt || 1;
     $("currents").innerHTML = top.length ? top.map((f) => `
-      <li><div class="route"><i class="dotc" style="background:${f.from.color}"></i><span>${f.from.name}</span>
-      <span class="arrow">→</span><i class="dotc" style="background:${f.to.color}"></i><span>${f.to.name}</span></div>
+      <li><button class="route-pair" data-from="${f.from.id}" data-to="${f.to.id}" title="Compare ${f.from.name} with ${f.to.name}"><span class="route"><i class="dotc" style="background:${f.from.color}"></i><span>${f.from.name}</span>
+      <span class="arrow">→</span><i class="dotc" style="background:${f.to.color}"></i><span>${f.to.name}</span></span>
       <span class="amt">${fmtFlow(f.amt)}</span>
-      <div class="bar"><i style="width:${(100 * f.amt / mx).toFixed(1)}%;background:linear-gradient(90deg,${f.from.color},${f.to.color})"></i></div></li>`).join("")
+      <span class="bar"><i style="width:${(100 * f.amt / mx).toFixed(1)}%;background:linear-gradient(90deg,${f.from.color},${f.to.color})"></i></span></button></li>`).join("")
       : `<li class="empty">No daily gains and losses were matched in this window.</li>`;
 
-    const sorted = [...S.pools].sort((a, b) => b.pct - a.pct);
-    const focusedPool = document.activeElement.closest(".pool-row")?.dataset.id;
-    $("levels").innerHTML = sorted.map((p) => `
-      <li><button type="button" class="pool-row" data-id="${p.id}" aria-controls="poolCard" aria-pressed="${S.selected === p}">
-        <i class="dotc" style="background:${p.color}"></i><span>${p.name}</span>
-        <span class="sz">${fmtT(p.sizes[i])}</span><span class="pc ${p.pct >= 0 ? "up" : "down"}">${fmtPct(p.pct)}</span>
-      </button></li>`).join("");
-    if (focusedPool && S.byId[focusedPool]) $("levels").querySelector(`[data-id="${focusedPool}"]`)?.focus({ preventScroll: true });
-
+    renderRankings();
     renderWeather();
     renderStory();
     if (S.selected) renderPoolCard(S.selected);
   }
 
+  function renderRankings() {
+    const sorted = [...S.pools].sort((a, b) => b[S.unit] - a[S.unit]);
+    const focusedPool = document.activeElement.closest(".pool-row")?.dataset.id;
+    $("trendTitle").textContent = S.idx >= 21 ? "1M trend" : "Trend";
+    $("windowLabel").textContent = WINDOWS[S.win] + " change";
+    $("levels").innerHTML = sorted.map(p => {
+      const history = p.sizes.slice(Math.max(0, S.idx - 21), S.idx + 1);
+      const color = history.at(-1) === history[0] ? "#64716b" : history.at(-1) > history[0] ? "#268461" : "#bc584b";
+      return `<li><button type="button" class="pool-row" data-id="${p.id}" aria-controls="poolCard">
+        <i class="dotc" style="background:${p.color}"></i><span>${p.name}</span>
+        ${spark(history, color)}
+        <span class="pc ${p.pct > 0 ? "up" : p.pct < 0 ? "down" : ""}">${S.unit === "pct" ? fmtPct(p.pct) : fmtSigned(p.delta)}</span>
+      </button></li>`;
+    }).join("");
+    if (focusedPool && S.byId[focusedPool]) $("levels").querySelector(`[data-id="${focusedPool}"]`)?.focus({ preventScroll: true });
+  }
+
   function spark(values, color) {
-    const v = values.filter(isFinite);
+    const v = values.filter(Number.isFinite);
     if (v.length < 2) return "";
     const mn = Math.min(...v), mx = Math.max(...v), rg = mx - mn || 1;
-    const pts = v.map((y, k) => `${((k / (v.length - 1)) * 46).toFixed(1)},${(16 - ((y - mn) / rg) * 14).toFixed(1)}`).join(" ");
+    const pts = v.map((y, k) => `${((k / (v.length - 1)) * 46).toFixed(1)},${(mx === mn ? 9 : 16 - ((y - mn) / rg) * 14).toFixed(1)}`).join(" ");
     const [lx, ly] = pts.split(" ").at(-1).split(",");
     return `<svg viewBox="0 0 46 18"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" opacity=".85"/><circle cx="${lx}" cy="${ly}" r="2" fill="${color}"/></svg>`;
   }
 
   function renderWeather() {
     const i = S.idx;
-    const say = {
-      vix: (v) => v < 15 ? "Calm surface" : v < 20 ? "Light ripples" : v < 25 ? "Choppy" : v < 30 ? "Turbulent" : "Storm",
-      tnx: (v) => v > 4.5 ? "Bonds pay richly" : v > 3.5 ? "Warm yields" : "Mild yields",
-      dxy: (v, c) => c > 0 ? "Dollar pulling in" : c < 0 ? "Dollar easing" : "Dollar steady",
-      oil: (v, c) => c > 0 ? "Energy pricier" : c < 0 ? "Energy cheaper" : "Energy steady",
-      copper: (v, c) => c > 0 ? "Growth signal up" : c < 0 ? "Growth signal down" : "Growth steady",
-      ffr: (v, c) => c > 0 ? "Policy tightening" : c < 0 ? "Policy easing" : "Policy on hold",
-      m2yoy: (v) => v > 6 ? "Spring gushing" : v > 3 ? "Spring flowing" : v > 0 ? "Spring trickling" : "Spring drying",
-    };
+    $("indicatorPeriod").textContent = `${WINDOWS[S.win]} change through ${shortDate(S.data.dates[i])} · Rates in percentage points`;
     $("weather").innerHTML = S.data.factors.map((f) => {
       const v = f.values[i], prev = f.values[Math.max(0, i - S.win)], ch = v - prev;
       const fmt = (x) => (f.unit === "$" ? "$" : "") + x.toFixed(f.fmt) + (f.unit.startsWith("%") ? "%" : "");
       const flat = Math.abs(ch) < 1e-9;
-      const good = f.id === "vix" ? ch < 0 : ch > 0;
+      const digits = Math.abs(ch) < 1 ? 2 : f.fmt;
+      const magnitude = Math.abs(ch).toFixed(digits);
+      const good = ch > 0;
       const color = flat ? "#586861" : good ? "#23714e" : "#a13e40";
       return `<div class="wx"><div class="k">${f.name}</div><div class="v">${fmt(v)}</div>
-        <div class="d ${flat ? "flat" : good ? "up" : "down"}">${flat ? "flat" : (ch > 0 ? "▲ " : "▼ ") + Math.abs(ch).toFixed(f.fmt)}</div>
-        <div class="say">${(say[f.id] || (() => ""))(v, ch)}</div>
-        ${spark(f.values.slice(Math.max(0, i - 60), i + 1), color)}</div>`;
+        <div class="d ${flat ? "flat" : good ? "up" : "down"}">${flat ? "flat" : Math.abs(ch) < .005 ? (ch > 0 ? "up &lt;0.01" : "down &lt;0.01") : (ch > 0 ? "+" : "−") + magnitude}</div>
+
+        ${spark(f.values.slice(Math.max(0, i - 21), i + 1), color)}</div>`;
     }).join("");
   }
 
@@ -667,8 +734,8 @@
 
   function renderStory() {
     const [start, end] = windowDates();
-    $("briefPeriod").textContent = `${shortDate(start)} to ${shortDate(end)} · Estimated USD value changes`;
-    const ranked = S.pools.filter((pool) => pool.group !== "currency")
+    $("briefPeriod").textContent = `${shortDate(start)} – ${shortDate(end)} · Estimated USD values`;
+    const ranked = [...S.pools]
       .sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct));
     const first = ranked[0];
     const second = first && ranked.slice(1).find((pool) => Math.abs(pool.pct) >= 0.00005 && pool.pct * first.pct < 0);
@@ -677,9 +744,13 @@
       return;
     }
     const move = (pool) => `${pool.name} ${pool.pct > 0 ? "rose" : "fell"} ${fmtPct(Math.abs(pool.pct)).slice(1)}`;
-    $("storyText").textContent = second
-      ? `${move(first)} as ${move(second)}`
-      : move(first);
+    const lead = $("storyText");
+    lead.textContent = move(first);
+    if (second) {
+      const contrast = document.createElement("em");
+      contrast.textContent = move(second);
+      lead.append(", ", contrast);
+    }
   }
 
   function reportPeriod(period) {
@@ -705,7 +776,9 @@
     for (const key of ["ici", "treasury", "gold"]) {
       const report = S.reports[key];
       const container = $(`${key}Report`);
+      container.hidden = !report;
       if (!report) continue;
+      container.classList.toggle("stale", S.reports.failed?.includes(key) || false);
       const period = container.querySelector("time");
       period.dateTime = report.period;
       period.textContent = reportPeriod(report.period);
@@ -718,7 +791,7 @@
     const names = { ici: "ICI", treasury: "U.S. Treasury", gold: "World Gold Council" };
     const unavailable = (S.reports.failed || []).map((key) => names[key]).filter(Boolean);
     $("reportsStatus").textContent = unavailable.length
-      ? `Could not refresh ${unavailable.join(", ")}. Showing the last available figures for those sources.`
+      ? `Could not refresh ${unavailable.join(", ")}. Showing the last available figures.`
       : S.reports.checkedAt ? `Sources checked ${shortDate(S.reports.checkedAt.slice(0, 10))} UTC.` : "";
   }
 
@@ -727,6 +800,9 @@
     $("pcGoldPeriod").dateTime = period;
     $("pcGoldPeriod").textContent = reportPeriod(period);
     $("pcGoldSource").href = url;
+    $("pcGoldCoverage").textContent = S.reports.failed?.includes("gold")
+      ? "Refresh failed. Showing the last available release."
+      : "The ETF report and the selected map window have their own dates.";
     writeReportValue($("pcGoldFlow"), values.netFlow);
     $("pcGoldAssetsRow").hidden = !Number.isFinite(values.aumChange);
     if (Number.isFinite(values.aumChange)) writeReportValue($("pcGoldAssets"), values.aumChange, "percent");
@@ -750,42 +826,100 @@
   function renderPoolCard(p) {
     const i = S.idx;
     $("poolCard").hidden = false;
-    $("pcSwatch").style.background = `linear-gradient(135deg, ${p.color}, ${p.color2})`;
+    $("pcSwatch").style.background = p.color;
     $("pcName").textContent = p.name;
-    $("pcNote").textContent = `${p.note}. Proxy: ${p.proxy}.`;
+    $("pcNote").textContent = p.note.includes(p.proxy) ? p.note : `${p.note} · ${p.proxy}`;
     $("pcSize").textContent = fmtT(p.sizes[i]);
     $("pcChgLabel").textContent = `Value change · ${WINDOWS[S.win]}`;
     const [start, end] = windowDates();
     $("pcPeriod").textContent = `${shortDate(start)} to ${shortDate(end)}`;
     $("pcReported").hidden = p.id !== "gold" || !S.reports.gold;
-    if (p.id === "gold") {
-      $("pcPeriod").textContent += ` · COMEX price proxy ${fmtPct(p.pct)}`;
-      if (S.reports.gold) renderGoldReport(p);
-    }
+    if (p.id === "gold" && S.reports.gold) renderGoldReport(p);
     const c = $("pcChg"); c.innerHTML = `${fmtSigned(p.delta)} <small>${fmtPct(p.pct)}</small>`;
     c.className = "v " + (p.delta >= 0 ? "up" : "down");
-    const v = p.sizes, mn = Math.min(...v), mx = Math.max(...v), rg = mx - mn || 1;
-    const X = (k) => (k / (v.length - 1)) * 300, Y = (y) => 62 - ((y - mn) / rg) * 52;
-    const line = v.map((y, k) => `${k ? "L" : "M"}${X(k).toFixed(1)},${Y(y).toFixed(1)}`).join("");
-    $("pcSpark").innerHTML = `<defs><linearGradient id="sg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${p.color}" stop-opacity=".45"/><stop offset="1" stop-color="${p.color}" stop-opacity="0"/></linearGradient>
-      <linearGradient id="sl" x1="0" x2="1"><stop offset="0" stop-color="${p.color2}"/><stop offset="1" stop-color="${p.color}"/></linearGradient></defs>
-      <path d="${line}L300,70L0,70Z" fill="url(#sg)"/>
-      <path d="${line}" fill="none" stroke="url(#sl)" stroke-width="2" vector-effect="non-scaling-stroke"/>
-      <line x1="${X(i)}" x2="${X(i)}" y1="0" y2="70" stroke="rgba(255,255,255,.35)" stroke-dasharray="2 3" vector-effect="non-scaling-stroke"/>`;
-    const li = (arr, key) => arr.length ? arr.slice(0, 5).map((f) => `<li><span class="n"><i style="background:${f[key].color}"></i>${f[key].name}</span><b>${fmtFlow(f.amt)}</b></li>`).join("") : "";
-    const ins = S.flowsAll.filter((f) => f.to === p), outs = S.flowsAll.filter((f) => f.from === p);
-    const rain = S.rain.find((r) => r.to === p), evap = S.evap.find((e) => e.from === p);
-    const pin = li(ins, "from") + (rain ? `<li><span class="n"><i style="background:#ede9fe"></i>Unmatched gains</span><b>${fmtFlow(rain.amt)}</b></li>` : "");
-    const pout = li(outs, "to") + (evap ? `<li><span class="n"><i style="background:#8b87b5"></i>Unmatched losses</span><b>${fmtFlow(evap.amt)}</b></li>` : "");
-    $("pcIn").innerHTML = pin || `<li class="none">—</li>`;
-    $("pcOut").innerHTML = pout || `<li class="none">—</li>`;
+    const picker = $("compareAsset");
+    if (picker.dataset.asset !== p.id) {
+      picker.dataset.asset = p.id;
+      picker.replaceChildren(new Option("Choose asset", ""), ...S.pools.filter(q => q !== p).map(q => new Option(q.name, q.id)));
+    }
+    picker.value = S.compare?.id || "";
+    drawComparison();
+    const incoming = new Map(), outgoing = new Map();
+    for (const f of S.flowsAll) {
+      if (f.to === p) incoming.set(f.from, f.amt);
+      if (f.from === p) outgoing.set(f.to, f.amt);
+    }
+    const amount = (q, map) => map.has(q) ? fmtFlow(map.get(q)) : "—";
+    const total = q => (incoming.get(q) || 0) + (outgoing.get(q) || 0);
+    const others = S.pools.filter(total).sort((a, b) => total(b) - total(a));
+    const rain = S.rain.find(r => r.to === p), evap = S.evap.find(e => e.from === p);
+    const activeRoute = document.activeElement.closest("[data-route]")?.dataset.route;
+    $("pcRoutes").innerHTML = others.map(q => `
+      <button class="flow-row" data-route="${q.id}" aria-label="Compare with ${q.name}, in ${amount(q,incoming)}, out ${amount(q,outgoing)}" aria-pressed="${S.compare === q}">
+        <span>${q.name}</span><span>${amount(q,incoming)}</span><span>${amount(q,outgoing)}</span>
+      </button>`).join("") + (rain || evap ? `
+      <div class="flow-row unmatched"><span>Unmatched</span><span>${rain ? fmtFlow(rain.amt) : "—"}</span><span>${evap ? fmtFlow(evap.amt) : "—"}</span></div>` : "");
+    if (!others.length && !rain && !evap) $("pcRoutes").textContent = "No modeled shifts in this window.";
+    if (activeRoute) ($("pcRoutes").querySelector(`[data-route="${activeRoute}"]`) || picker).focus({preventScroll:true});
+    $("compareResults").hidden = !S.compare;
+    if (S.compare) {
+      const q = S.compare;
+      const gap = Math.abs((p.pct - q.pct) * 100);
+      const leader = p.pct > q.pct ? p : q;
+      $("compareResults").textContent = gap < .005
+        ? `${WINDOWS[S.win]} · Change within 0.01 percentage points`
+        : `${WINDOWS[S.win]} · ${leader.name} ahead by ${gap.toFixed(2)} percentage points`;
+    }
+  }
+
+  // Normalize both histories to the same starting day and use a shared scale.
+  function drawComparison() {
+    const start = Math.max(0, S.idx - (S.win === 1 ? 21 : S.win));
+    $("chartLabel").textContent = S.win === 1
+      ? (S.idx < 21 ? "Available history" : "1M trend") + " · change since " + shortDate(S.data.dates[start])
+      : WINDOWS[S.win] + " · change since " + shortDate(S.data.dates[start]);
+    const series = [S.selected, S.compare].filter(Boolean).map((p, i) => ({
+      name: p.name, color: i ? "#975414" : "#186650",
+      values: p.sizes.slice(start, S.idx + 1).map(v => v / p.sizes[start] - 1),
+    }));
+    const values = series.flatMap(s => s.values);
+    const low = Math.min(...values), high = Math.max(...values);
+    const X = k => (k / (S.idx - start) * 300).toFixed(1);
+    const Y = v => high === low ? 45 : (81 - (v - low) / (high - low) * 72).toFixed(1);
+    const chart = $("pcSpark"), slider = $("inspectDay");
+    chart.innerHTML = `<path d="M0 ${Y(0)}h300" stroke="#b6bfb6" stroke-dasharray="3 3"/>` +
+      series.map(({values, color}, i) => `<polyline fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" ${i ? 'stroke-dasharray="5 3"' : ''} points="${values.map((v,k) => X(k) + "," + Y(v)).join(" ")}"/>`).join("") +
+      '<g id="cursor"></g>';
+    slider.min = start;
+    slider.max = S.idx;
+    slider.value = S.idx;
+    $("chartStart").textContent = shortDate(S.data.dates[start]);
+    $("chartEnd").textContent = shortDate(S.data.dates[S.idx]);
+    function inspect(index) {
+      const k = index - start;
+      slider.value = index;
+      $("cursor").innerHTML = `<path d="M${X(k)} 0v90" stroke="#586861" stroke-opacity=".5"/>` +
+        series.map(s => `<circle cx="${X(k)}" cy="${Y(s.values[k])}" r="3" fill="${s.color}"/>`).join("");
+      $("chartLegend").innerHTML = series.map(s => `<span style="color:${s.color}">${s.name} ${fmtPct(s.values[k])}</span>`).join("");
+      $("chartEnd").textContent = shortDate(S.data.dates[index]);
+      slider.setAttribute("aria-valuetext", $("chartEnd").textContent + " " + $("chartLegend").innerText);
+    }
+    slider.oninput = () => inspect(+slider.value);
+    slider.onpointermove = e => {
+      if (e.pointerType === "mouse") inspect(start + Math.round(clamp(e.offsetX / slider.clientWidth, 0, 1) * (S.idx - start)));
+    };
+    slider.onpointerleave = e => { if (e.pointerType === "mouse" && !slider.matches(":focus-visible")) inspect(S.idx); };
+    inspect(S.idx);
   }
 
   let poolTrigger = null;
   function select(p, trigger = null) {
     const card = $("poolCard");
     const restoreFocus = !p && card.contains(document.activeElement);
+    if (p) stop();
+    if (p !== S.selected) S.compare = null;
     S.selected = p;
+    $("rankings").hidden = Boolean(p);
     S.hover = null;
     if (p) {
       poolTrigger = trigger;
@@ -794,14 +928,19 @@
       card.hidden = true;
     }
     for (const pool of S.pools) pool.label.setAttribute("aria-pressed", String(pool === p));
-    $("levels").querySelectorAll(".pool-row").forEach((row) => {
-      row.setAttribute("aria-pressed", String(row.dataset.id === p?.id));
-    });
-    if (p && trigger) $("poolClose").focus();
+    if (p) {
+      $("poolCard").scrollTop = 0;
+      $("poolClose").focus({preventScroll:true});
+      if (matchMedia("(max-width: 940px)").matches || trigger === $("exploreGold") || trigger?.matches(".route-pair")) {
+        $("poolCard").scrollIntoView({block:"start", behavior:motion.matches ? "instant" : "smooth"});
+      }
+    }
     updateMapFocus();
     if (restoreFocus) {
       const replacement = poolTrigger?.dataset.id && $("levels").querySelector(`[data-id="${poolTrigger.dataset.id}"]`);
-      (poolTrigger?.isConnected ? poolTrigger : replacement)?.focus();
+      const target = poolTrigger?.isConnected ? poolTrigger : replacement;
+      target?.focus({preventScroll:true});
+      target?.scrollIntoView({block:"nearest"});
     }
   }
 
@@ -814,13 +953,13 @@
     const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
     const n = S.data.dates.length, nets = [0];
     for (let i = 1; i < n; i++) nets.push(S.pools.reduce((s, p) => s + p.sizes[i] - p.sizes[i - 1], 0));
-    const mx = Math.max(1e-9, ...nets.map(Math.abs)), mid = r.height / 2, bw = r.width / n;
+    const mx = Math.max(1e-9, ...nets.map(Math.abs)), mid = r.height / 2, bw = r.width / Math.max(1, n - S.win);
     const lo = Math.max(1, S.idx - S.win + 1);
-    for (let i = 1; i < n; i++) {
+    for (let i = S.win; i < n; i++) {
       const h = Math.max(1, (Math.abs(nets[i]) / mx) * (mid - 2));
       const inWin = i >= lo && i <= S.idx;
       g.fillStyle = nets[i] >= 0 ? (inWin ? "rgba(35,113,78,.85)" : "rgba(35,113,78,.38)") : (inWin ? "rgba(161,62,64,.85)" : "rgba(161,62,64,.38)");
-      const x = i * bw + bw * 0.18, w = Math.max(1, bw * 0.64);
+      const x = (i - S.win) * bw + bw * 0.18, w = Math.max(1, bw * 0.64);
       if (nets[i] >= 0) g.fillRect(x, mid - h, w, h); else g.fillRect(x, mid, w, h);
     }
     g.fillStyle = "rgba(25,43,37,.22)"; g.fillRect(0, mid - 0.5, r.width, 1);
@@ -841,6 +980,7 @@
     const url = new URL(location.pathname, location.origin);
     url.search = new URLSearchParams({ start, date, window: S.win });
     if (S.selected) url.searchParams.set("asset", S.selected.id);
+    if (S.compare) url.searchParams.set("compare", S.compare.id);
     return url.href;
   }
 
@@ -874,7 +1014,7 @@
     if (S.byId.gold) select(S.byId.gold, event.currentTarget);
   });
   $("shareStory").addEventListener("click", () => showShareLink(goldStoryLink()));
-  $("shareView").addEventListener("click", () => showShareLink(viewLink()));
+  $("shareView").addEventListener("click", () => { stop(); showShareLink(viewLink()); });
   $("copyShareAddress").addEventListener("click", copyShareLink);
   if (location.hash === "#gold-story") $("gold-story").focus();
 
@@ -898,13 +1038,59 @@
     canvas.style.cursor = pool ? "pointer" : "default";
   });
   canvas.addEventListener("mouseleave", () => setHover(null));
-  canvas.addEventListener("click", (event) => select(poolAt(mapPoint(event))));
+  canvas.addEventListener("click", event => {
+    const p = poolAt(mapPoint(event));
+    select(p === S.selected ? null : p, p?.label);
+  });
+  function compare(id) {
+    S.compare = S.byId[id] || null;
+    renderPoolCard(S.selected);
+  }
+  $("currents").onclick = event => {
+    const button = event.target.closest(".route-pair");
+    if (!button) return;
+    select(S.byId[button.dataset.from], button);
+    compare(button.dataset.to);
+  };
+  $("compareAsset").onchange = event => compare(event.target.value);
+  $("pcRoutes").onclick = event => {
+    const id = event.target.closest("[data-route]")?.dataset.route;
+    if (id) compare(id === S.compare?.id ? "" : id);
+  };
+  $("units").onclick = event => {
+    const unit = event.target.dataset.unit;
+    if (!unit || !S.data) return;
+    S.unit = unit;
+    for (const b of $("units").children) {
+      b.classList.toggle("on", b.dataset.unit === unit);
+      b.setAttribute("aria-pressed", String(b.dataset.unit === unit));
+    }
+    renderRankings();
+  };
+  $("prevDay").onclick = () => { stop(); setDay(S.idx - 1); };
+  $("nextDay").onclick = () => { stop(); setDay(S.idx + 1); };
+  $("latestDay").onclick = () => { stop(); setDay(S.data.dates.length - 1); };
+  function syncMotion() {
+    const button = $("motionToggle");
+    button.title = S.paused ? "Resume flow animation" : "Pause flow animation";
+    button.setAttribute("aria-label", button.title);
+    button.classList.toggle("paused", S.paused);
+    lastFrame = null;
+    requestFrame();
+  }
+  $("motionToggle").onclick = () => { S.paused = !S.paused; syncMotion(); };
+  syncMotion();
+  $("levels").addEventListener("focusin", e => {
+    if (e.target.matches(".pool-row:focus-visible")) setHover(S.byId[e.target.dataset.id]);
+  });
+  $("levels").addEventListener("focusout", () => setHover(null));
   $("poolClose").addEventListener("click", () => select(null));
   $("levels").addEventListener("click", (e) => { const row = e.target.closest(".pool-row"); if (row) select(S.byId[row.dataset.id], row); });
   $("levels").addEventListener("mouseover", (e) => { const row = e.target.closest(".pool-row"); setHover(row ? S.byId[row.dataset.id] : null); });
   $("levels").addEventListener("mouseleave", () => setHover(null));
   $("daySlider").addEventListener("input", (e) => { stop(); setDay(+e.target.value); });
   seg.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+    stop();
     S.win = Number(b.dataset.win);
     syncWindowButtons();
     setDay(S.idx);
@@ -923,15 +1109,16 @@
     $("playBtn").classList.remove("on");
     $("playBtn").setAttribute("aria-label", "Play history");
   }
-  $("liveBadge").addEventListener("click", load);
+  $("liveBadge").addEventListener("click", () => load(true));
   $("aboutBtn").addEventListener("click", () => $("about").showModal());
   document.addEventListener("keydown", (e) => {
     if (!S.data || $("about").open || $("shareDialog").open) return;
-    if (e.target.tagName === "INPUT" && e.target.type !== "range") return;
+    if (e.key === "Escape" && S.selected) return select(null);
+    if (e.target.matches("input, select")) return;
     if (e.key === "ArrowLeft" && e.target.type !== "range") { stop(); setDay(S.idx - 1); }
     else if (e.key === "ArrowRight" && e.target.type !== "range") { stop(); setDay(S.idx + 1); }
     else if (e.key === " " && e.target === document.body) { e.preventDefault(); S.playing ? stop() : play(); }
-    else if (e.key === "Escape") select(null);
+
   });
 
   function requestFrame() {
@@ -947,8 +1134,8 @@
     const changingFocus = stepFocus(dt);
     stepImpacts(dt);
     drawMap();
-    const animating = !motion.matches && (S.streams.length > 0 || changingFocus ||
-      (S.data && resizeAge < RESIZE_SECONDS));
+    const animating = (!S.paused && S.streams.length > 0) || changingFocus ||
+      (!motion.matches && S.data && resizeAge < RESIZE_SECONDS);
     lastFrame = animating ? now : null;
     if (animating) requestFrame();
   }
@@ -959,19 +1146,37 @@
     requestFrame();
   }).observe(wrap);
   document.addEventListener("visibilitychange", () => {
+    if (document.hidden) stop();
     lastFrame = null;
     requestFrame();
   });
-  motion.addEventListener("change", () => {
-    lastFrame = null;
-    requestFrame();
-  });
+  motion.addEventListener("change", () => { S.paused = motion.matches; syncMotion(); });
   const observer = new ResizeObserver(resize);
   observer.observe(wrap);
   observer.observe($("netBars"));
   resize();
+  async function loadNews() {
+    if (document.body.dataset.endpoint) return;
+    try {
+      const response = await fetch("../data/events.json");
+      if (!response.ok) return;
+      const {events, day} = await response.json();
+      if (/seed/i.test(day.edition + day.label)) return;
+      const stories = events.filter(e => e.topic === "economy").slice(0, 3);
+      $("economyNews").replaceChildren(...stories.map(e => {
+        const link = document.createElement("a");
+        link.href = "../#s-" + encodeURIComponent(e.id);
+        const source = document.createElement("small");
+        source.textContent = [e.place, e.source].filter(Boolean).join(" · ");
+        link.append(source, e.title);
+        return link;
+      }));
+      $("newsSection").hidden = !stories.length;
+    } catch { /* The news edition is independent of market data. */ }
+  }
   load();
-  setInterval(() => load(), 10 * 60 * 1000);
+  loadNews();
+  setInterval(() => { if (!document.hidden) { load(); loadNews(); } }, 10 * 60 * 1000);
   document.fonts?.ready.then(() => {
     placeLabels();
     drawNetBars();

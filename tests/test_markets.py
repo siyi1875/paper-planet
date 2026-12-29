@@ -13,6 +13,7 @@ from bs4 import BeautifulSoup
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+import market_data
 import refresh_markets as markets
 
 
@@ -55,6 +56,35 @@ class Reports(unittest.TestCase):
         report = markets.parse_gold(page, markets.GOLD)
         self.assertEqual(report["period"], "2026-10")
         self.assertEqual(report["values"], {"netFlow": 2.7, "aumChange": -6})
+
+    def test_treasury_monthly_archive_fallback(self):
+        archive = html("""
+        <p><strong>Previous releases:</strong>
+        <a href="https://example.com/">1/1/2027</a>
+        <a href="/news/press-releases/sb0712">12/15/2026</a></p>""")
+        with patch.object(markets, "fetch", side_effect=[html(""), html(""), archive, html("release")]), \
+             patch.object(markets, "parse_treasury", return_value={"period": "2026-10"}) as parse:
+            self.assertEqual(markets.latest_treasury()["period"], "2026-10")
+            self.assertEqual(parse.call_args.args[1], markets.TREASURY + "sb0712/")
+
+    def test_gold_qualified_outflow_with_footnote(self):
+        page = html("""
+        <h1>Gold ETF Flows: November 2026</h1>
+        <p>Global physically-backed gold ETFs<sup>1</sup> saw modest outflows of
+        US$1.6bn. Their AUM fell 7% to US$502bn.</p>""")
+        self.assertEqual(markets.parse_gold(page, markets.GOLD)["values"],
+                         {"netFlow": -1.6, "aumChange": -7})
+
+    def test_us_money_is_not_projected_past_the_latest_observation(self):
+        values = market_data.interp_monthly({"2026-09-01": 100, "2026-10-01": 110},
+                                             ["2026-09-30", "2026-10-15", "2026-11-30"])
+        self.assertEqual(values, [105, 110, 110])
+
+    def test_zero_pool_cannot_replace_valid_data(self):
+        seed = markets.read_json(ROOT / "site/markets/data/snapshot.json")
+        seed["pools"][0]["sizes"][0] = 0
+        with self.assertRaises(ValueError):
+            markets.validate_market(seed, {})
 
     def test_failed_report_does_not_block_another_source(self):
         now = datetime(2026, 11, 27, tzinfo=timezone.utc)

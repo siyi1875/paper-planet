@@ -51,8 +51,19 @@ const kicker = (e, g) => '<span class="kicker" data-tone="'+esc(e.tone)+'">'+(g?
 
 /* ---------- data ---------- */
 let data;
-try { const r = await fetch('data/events.json'); if (!r.ok) throw Error(); data = await r.json(); }
-catch (e) { if ($('#edition-date'))  $('#story-list').innerHTML = '<p class="empty">The news edition could not be loaded. Please reload to try again.</p>'; $('#map-loading').textContent = 'News unavailable'; return; }
+try {
+  const r = await fetch('data/events.json', {cache: 'no-cache'});
+  if (!r.ok) throw Error();
+  data = await r.json();
+  if (!data.events?.length || !data.day) throw Error();
+} catch {
+  $('#live-text').textContent = 'Edition unavailable';
+  $('#map-loading').textContent = 'News unavailable';
+  $('#lead').innerHTML = '<p class="empty">The news edition could not be loaded. <button class="text-button" id="retry">Try again</button></p>';
+  $('#retry').onclick = () => location.reload();
+  $$('.toolbar, .mixbar, .control-panel, .map-tools, .editorial-footer, .masthead-right').forEach(el => el.hidden = true);
+  return;
+}
 const continentOf = e => e.continent || (e.lat < -10 && e.lon > 110 ? 'oceania' : e.lon < -30 ? (e.lat > 12 ? 'north_america' : 'south_america') : e.lon > 60 || (e.lat > 12 && e.lon > 34) ? 'asia' : e.lat > 36 ? 'europe' : 'africa');
 const events = data.events.map((e, i) => ({...e, topic: e.topic || TOPIC_OF_ICON[e.icon] || 'world', continent: continentOf(e), score: e.score ?? ({heavy: 3, normal: 2, light: 1}[e.weight] || 2) * 100 - i}));
 const byScore = [...events].sort((a, b) => b.score - a.score);
@@ -74,6 +85,10 @@ function blendWeights() {
 }
 const balanced = () => Object.keys(blendWeights()).length === 0;
 const mixWeight = e => 1 + 3 * (blendWeights()[e.topic] || 0);
+let region = '', unread = false;
+for (const [key, label] of Object.entries(REGIONS)) {
+  if (events.some(e => e.continent === key)) $('#region').add(new Option(label, key));
+}
 let seen = new Set(), active = null, filter = 'all', query = '', view = 'globe', rotation = [-16, -18, 0], zoom = 1, projection, world, animation;
 const ZMAX = 6;
 const flat = {z: 1, lon: 0, lat: 0, k0: 1};
@@ -113,7 +128,11 @@ let toastTimer;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2600); }
 
 /* ---------- front page ---------- */
-const filtered = () => [...byScore].sort((a, b) => mixed(b) - mixed(a)).filter(e => (filter === 'all' || e.tone === filter) && (!query || [e.title, e.place, e.country, e.source, REGIONS[e.continent]].join(' ').toLowerCase().includes(query)));
+const matches = e => (!region || e.continent === region) && (!unread || !seen.has(e.id)) &&
+  (!query || [e.title, e.place, e.country, e.source, REGIONS[e.continent], TOPICS[e.topic]].join(' ').toLowerCase().includes(query));
+const filtered = () => byScore.filter(e => matches(e) && (filter === 'all' || e.tone === filter))
+  .sort((a, b) => mixed(b) - mixed(a));
+let frontList = [], readingList = [], previousFocus = null;
 function leadNumber(e) {
   const custom = (e.stats || []).find(s => !/news sources|mentions tracked/i.test(s.l));
   if (custom) return {v: custom.v, l: custom.l};
@@ -125,12 +144,23 @@ function leadNumber(e) {
 }
 const firstSentence = t => { const s = String(t || '').split(/(?<=[.!?])\s+(?=[A-Z])/)[0]; return s.length > 220 ? s.slice(0, 217).replace(/\s\S*$/, '') + '…' : s; };
 function renderFront() {
-  const counts = {all: events.length}; events.forEach(e => counts[e.tone] = (counts[e.tone] || 0) + 1);
-  $$('[data-count]').forEach(c => c.textContent = counts[c.dataset.count] || 0);
-  const list = filtered(), seenCls = e => seen.has(e.id) ? ' is-seen' : '';
-  if (!list.length) { $('#lead').innerHTML = ''; $('#secondary').innerHTML = ''; $('#story-list').innerHTML = '<p class="empty">No stories match. Try another place or clear your search.</p>'; frontIds = new Set(); drawPins(); return; }
+  const counts = {all: 0};
+  events.filter(matches).forEach(e => { counts.all++; counts[e.tone] = (counts[e.tone] || 0) + 1; });
+  $$('[data-count]').forEach(el => el.textContent = counts[el.dataset.count] || 0);
+  const list = frontList = filtered(), seenCls = e => seen.has(e.id) ? ' is-seen' : '';
+  $('.result-line').hidden = !(query || region || unread || filter !== 'all');
+  $('#result-count').textContent = list.length === 1 ? '1 story' : list.length + ' stories';
+  $('#random-button').disabled = $('#tour-toggle').disabled = !list.length;
+  if (!list.length) {
+    $('#lead').innerHTML = '<p class="empty">' + (unread && seen.size === events.length ? 'You’ve read every story in this edition.' : 'No stories match these filters.') + '</p>';
+    $('#secondary').replaceChildren();
+    $('#story-list').replaceChildren();
+    frontIds = new Set();
+    drawPins();
+    return;
+  }
   const lead = list[0], top = balanced() ? [] : list.slice(1, 5), others = list.filter(e => e !== lead && !top.includes(e));
-  frontIds = new Set([lead.id]);
+  frontIds = new Set(list.slice(0, 5).map(e => e.id));
   const reports = lead.reports > 1 ? ' · ' + lead.reports + ' reports' : '';
   $('#lead').innerHTML = '<button class="lead story-link' + seenCls(lead) + '" data-id="' + esc(lead.id) + '" data-tone="' + esc(lead.tone) + '">' + kicker(lead) + '<h2>' + esc(lead.title) + '</h2><p>' + esc(lead.what) + '</p>' + (lead.source ? '<span class="lead-source">' + esc(lead.source) + reports + '</span>' : '') + '</button>';
   const rowHTML = e => '<button class="row story-link' + seenCls(e) + '" data-id="' + esc(e.id) + '" data-tone="' + esc(e.tone) + '"><i class="tone-dot ' + esc(e.tone) + '"></i><div><span class="place">' + esc(e.place) + (e.country && e.country !== e.place ? ', ' + esc(e.country) : '') + '</span><h4>' + esc(e.title) + '</h4></div></button>';
@@ -155,7 +185,7 @@ function linkStory(id, fromList) {
   if (tour.on) tour.stop(true);
   setLinked(id);
   resumeAt = performance.now() + 2000;
-  if (fromList) linkTimer = setTimeout(() => { const e = events.find(x => x.id === id); if (e && !active) flyTo(e); }, 140);
+  if (fromList && matchMedia('(hover: hover)').matches) linkTimer = setTimeout(() => { const e = events.find(x => x.id === id); if (e && !active) flyTo(e); }, 140);
 }
 function unlinkStory(id) { clearTimeout(linkTimer); if (linked === id) setLinked(null); resumeAt = performance.now() + 2000; }
 function setLinked(id) {
@@ -169,6 +199,10 @@ function setLinked(id) {
 /* ---------- story view ---------- */
 function openStory(id, focus = true) {
   const e = events.find(x => x.id === id); if (!e) return;
+  if (!active) {
+    previousFocus = document.activeElement;
+    readingList = frontList.some(story => story.id === id) ? [...frontList] : [...byScore];
+  }
   tour.stop(true); setLinked(null);
   const firstTime = !seen.has(id), newContinent = firstTime && !events.some(x => seen.has(x.id) && x.continent === e.continent);
   active = e; seen.add(id); try { localStorage.setItem(storageKey, JSON.stringify([...seen])); } catch (err) {}
@@ -186,6 +220,15 @@ function openStory(id, focus = true) {
     '<button class="share-button text-button" id="share-story"><svg class="arrow-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>Share this story</button>' +
     '<nav class="article-navigation" aria-label="Story navigation"><button class="text-button" id="prev-story">← Previous</button><button class="text-button" id="next-story">Next story →</button></nav>';
   $('#share-story').onclick = () => shareStory(e);
+  if (e.topic === 'economy') {
+    const markets = document.createElement('a');
+    markets.className = 'market-jump';
+    markets.href = 'markets/';
+    markets.textContent = 'Explore market moves';
+    $('.article-navigation').before(markets);
+  }
+  $('#prev-story').disabled = $('#next-story').disabled = readingList.length < 2;
+  $('#tour-toggle').disabled = true;
   try { history.replaceState(null, '', '#s-' + e.id); } catch (err) {}
   track('story/' + e.id, e.title);
   $('.back-button').onclick = closeStory; $('#prev-story').onclick = () => step(-1); $('#next-story').onclick = () => step(1);
@@ -194,14 +237,33 @@ function openStory(id, focus = true) {
   flyTo(e, Math.max(zoom, 1.12)); drawPins();
   if (focus) { $('.back-button').focus({preventScroll: true}); if (root.clientWidth < 701) $('#story-view').scrollIntoView({block: 'start'}); }
 }
-function closeStory() { try { history.replaceState(null, '', location.pathname + location.search); } catch (err) {} active = null; if (zoom <= 1.13) zoomTo(1); resumeAt = performance.now() + 2500; $('#edition-view').hidden = false; $('#story-view').hidden = true; $('#map-subtitle').textContent = 'Explore the world at your pace.'; renderFront(); }
+function closeStory() {
+  try { history.replaceState(null, '', location.pathname + location.search); } catch {}
+  active = null;
+  if (zoom <= 1.13 && view === 'globe') zoomTo(1);
+  resumeAt = performance.now() + 2500;
+  $('#edition-view').hidden = false;
+  $('#story-view').hidden = true;
+  $('#map-subtitle').textContent = 'Explore the world at your pace.';
+  renderFront();
+  const target = previousFocus?.isConnected && previousFocus.matches('button:not(:disabled):not([hidden])') && previousFocus.getClientRects().length ? previousFocus :
+    $$('.story-link').find(b => b.dataset.id === previousFocus?.dataset.id) || $('#search');
+  target.focus({preventScroll:true});
+  if (root.clientWidth <= 700 && (target.getBoundingClientRect().top < 0 || target.getBoundingClientRect().bottom > window.innerHeight)) {
+    target.scrollIntoView({block:'center'});
+  }
+}
 async function shareStory(e) {
   const url = location.origin + location.pathname + '#s-' + e.id, text = e.title + ' — on the Paper Planet globe';
   track('share/' + e.id, 'Share: ' + e.title);
   if (navigator.share && matchMedia('(hover: none)').matches) { try { await navigator.share({title: 'Paper Planet', text, url}); return; } catch (err) { if (err.name === 'AbortError') return; } }
   try { await navigator.clipboard.writeText(url); toast('Link copied — it opens this story on the globe.'); } catch (err) { prompt('Copy this link', url); }
 }
-function step(n) { const list = filtered(), pool = list.some(e => e.id === active?.id) ? list : byScore; openStory(pool[(pool.findIndex(e => e.id === active?.id) + n + pool.length) % pool.length].id); }
+function step(n) {
+  if (readingList.length < 2) return;
+  const i = readingList.findIndex(e => e.id === active?.id);
+  openStory(readingList[(i + n + readingList.length) % readingList.length].id);
+}
 
 function buildMixbar() {
   const glass = $('#mix-glass'), stopsEl = $('#mix-stops'), thumb = $('#mix-thumb');
@@ -211,14 +273,14 @@ function buildMixbar() {
   const xOf = f => pad + f * (glass.clientWidth - 2 * pad);
   const fOf = px => Math.max(0, Math.min(1, (px - pad) / (glass.clientWidth - 2 * pad)));
   let raf = 0, sorting = null;
-  const apply = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (active) drawPins(); else renderFront(); }); };
+  const apply = () => { tour.stop(true); setLinked(null); cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (active) drawPins(); else renderFront(); }); };
   function paint() {
     const st = mixStops(), n = st.length - 1, w = blendWeights();
     stopsEl.innerHTML = st.map((k, i) => '<span class="mix-stop' + (k === 'all' ? ' is-all' : '') + (w[k] ? ' is-on' : '') + (sorting && sorting.k === k ? ' is-moving' : '') + '" data-k="' + k + '" title="' + (k === 'all' ? 'No preference' : TOPICS[k] + ': ' + (counts[k] || 0) + ' stories · drag to move') + '" style="left:' + (sorting && sorting.k === k ? sorting.x : xOf(i / n)) + 'px;--w:' + (w[k] || 0).toFixed(2) + '">' + (k === 'all' ? 'All' : TOPICS[k]) + '</span>').join('');
     thumb.style.left = xOf(mixPos) + 'px'; $('#mix-fill').style.width = Math.max(0, xOf(mixPos) - 14) + 'px';
     const parts = Object.entries(w).sort((a, b) => b[1] - a[1]);
     const txt = !parts.length ? 'Balanced' : parts.length === 1 || parts[0][1] > .92 ? TOPICS[parts[0][0]] : parts.map(([k, v]) => TOPICS[k] + ' ' + Math.round(v * 100) + '%').join(' · ');
-    const ro = $('#mix-readout'); ro.textContent = parts.length ? txt : ''; ro.hidden = !parts.length; thumb.setAttribute('aria-valuenow', Math.round(mixPos * 100)); thumb.setAttribute('aria-valuetext', txt);
+    const ro = $('#mix-readout'); ro.textContent = parts.length ? txt : 'Balanced'; thumb.setAttribute('aria-valuenow', Math.round(mixPos * 100)); thumb.setAttribute('aria-valuetext', txt);
   }
   // One pointer handler for the whole bar: a press on a topic label reorders it; anywhere else moves the handle.
   let mode = null;
@@ -227,7 +289,7 @@ function buildMixbar() {
     glass.setPointerCapture(e.pointerId);
     if (stop) {
       const fav = Object.entries(blendWeights()).sort((a, b) => b[1] - a[1])[0];
-      mode = 'sort'; sorting = {k: stop.dataset.k, x: e.clientX - glass.getBoundingClientRect().left, fav: fav && fav[0]};
+      mode = 'tap'; sorting = {k: stop.dataset.k, x: e.clientX - glass.getBoundingClientRect().left, fav: fav && fav[0]};
       glass.classList.add('is-sorting'); paint(); return;
     }
     mode = 'slide'; glass.classList.add('is-dragging'); mixPos = fOf(e.clientX - glass.getBoundingClientRect().left); paint(); apply();
@@ -236,6 +298,8 @@ function buildMixbar() {
     if (!mode) return;
     const x = e.clientX - glass.getBoundingClientRect().left;
     if (mode === 'slide') { mixPos = fOf(x); paint(); apply(); return; }
+    if (mode === 'tap' && Math.abs(x - sorting.x) < 5) return;
+    mode = 'sort';
     sorting.x = Math.max(pad, Math.min(glass.clientWidth - pad, x));
     const n = mixOrder.length, slot = Math.max(1, Math.min(n, Math.round(fOf(x) * n))) - 1, from = mixOrder.indexOf(sorting.k);
     if (slot !== from) {
@@ -245,7 +309,11 @@ function buildMixbar() {
     }
     paint();
   });
-  const end = () => {
+  const end = event => {
+    if (mode === 'tap' && event.type === 'pointerup') {
+      mixPos = mixStops().indexOf(sorting.k) / mixOrder.length;
+      apply();
+    }
     if (mode === 'slide') { const n = mixStops().length - 1, near = Math.round(mixPos * n) / n; if (Math.abs(near - mixPos) < .035) { mixPos = near; apply(); } }
     mode = null; sorting = null; glass.classList.remove('is-dragging', 'is-sorting'); paint(); save();
   };
@@ -255,12 +323,31 @@ function buildMixbar() {
   paint();
 }
 buildMixbar();
-$$('[data-filter]').forEach(b => b.onclick = () => { filter = b.dataset.filter; $$('[data-filter]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); if (active) closeStory(); else renderFront(); });
-$('#search').oninput = e => { query = e.target.value.trim().toLowerCase(); renderFront(); };
+function applyFilters() {
+  tour.stop(true);
+  setLinked(null);
+  clearTimeout(linkTimer);
+  $$('[data-filter]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.filter === filter)));
+  $('#unread').setAttribute('aria-pressed', String(unread));
+  renderFront();
+  if (frontList.length && (region || query || filter !== 'all' || unread)) flyTo(frontList[0]);
+}
+$$('[data-filter]').forEach(b => b.onclick = () => { filter = b.dataset.filter; applyFilters(); });
+$('#search').onfocus = () => tour.stop(true);
+$('#search').oninput = e => { query = e.target.value.trim().toLowerCase(); applyFilters(); };
+$('#region').onchange = e => { region = e.target.value; applyFilters(); };
+$('#unread').onclick = () => { unread = !unread; applyFilters(); };
+$('#reset-filters').onclick = () => {
+  query = region = $('#search').value = $('#region').value = '';
+  filter = 'all';
+  unread = false;
+  applyFilters();
+  $('#search').focus({preventScroll:true});
+};
 $('#random-button').onclick = () => { const list = filtered(); if (!list.length) return; const unread = list.filter(e => !seen.has(e.id)), pool = unread.length ? unread : list; openStory(pool[Math.floor(Math.random() * pool.length)].id); };
-$('#about-button').onclick = () => $('#about-dialog').showModal(); $('#close-about').onclick = () => $('#about-dialog').close();
+$('#about-button').onclick = () => { tour.stop(true); $('#about-dialog').showModal(); }; $('#close-about').onclick = () => $('#about-dialog').close();
 $('#about-dialog').onclick = e => { if (e.target === $('#about-dialog')) { const b = e.target.getBoundingClientRect(); if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) e.target.close(); } };
-root.addEventListener('keydown', e => { if (['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return; if (e.key === 'Escape' && active) closeStory(); if (e.key === '/' && !active) { e.preventDefault(); $('#search').focus(); } if (active && e.key === 'ArrowRight') step(1); if (active && e.key === 'ArrowLeft') step(-1); });
+root.addEventListener('keydown', e => { if ($('#about-dialog').open || ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return; if (e.key === 'Escape' && active) closeStory(); if (e.key === '/' && !active) { e.preventDefault(); $('#search').focus(); } if (active && e.key === 'ArrowRight') step(1); if (active && e.key === 'ArrowLeft') step(-1); });
 
 /* ---------- globe ---------- */
 const svg = $('#world-map'), stage = $('#map-stage'), pins = $('#map-pins'), labels = $('#map-labels');
@@ -328,7 +415,7 @@ async function initEarth() {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     const uniforms = {}; ['resolution', 'center', 'radius', 'orientation'].forEach(k => uniforms[k] = gl.getUniformLocation(program, k));
     earthRenderer = {gl, program, uniforms, canvas, texture}; if (hiRes === 2) applyHiRes(); draw();
-    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); earthRenderer = null; canvas.hidden = true; svg.classList.remove('textured-earth'); });
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); earthRenderer = null; canvas.hidden = true; svg.classList.remove('textured-earth'); draw(); });
   } catch (error) { canvas.hidden = true; }
 }
 const sphere = makeSvg('path', {fill: '#1c3830', stroke: '#79917d', 'stroke-width': '.7'}), grid = makeSvg('path', {fill: 'none', stroke: '#76927a', 'stroke-opacity': '.19', 'stroke-width': '.6'}), land = makeSvg('g', {});
@@ -359,9 +446,12 @@ function draw() {
   const flatImg = $('#flat-earth'); flatImg.hidden = view !== 'map';
   if (view === 'globe') {
     projection = d3.geoOrthographic().rotate(rotation).translate([w * (small ? .5 : .46), h * (small ? .42 : .47)]).scale(size).clipAngle(90);
-    const path = d3.geoPath(projection);
-    sphere.setAttribute('d', path({type: 'Sphere'})); grid.setAttribute('d', path(graticule));
-    [...land.children].forEach((p, i) => p.setAttribute('d', path(world.features[i]) || ''));
+    // Only project the vector coastlines when the textured globe is unavailable.
+    if (!earthRenderer) {
+      const path = d3.geoPath(projection);
+      sphere.setAttribute('d', path({type: 'Sphere'})); grid.setAttribute('d', path(graticule));
+      [...land.children].forEach((p, i) => p.setAttribute('d', path(world.features[i]) || ''));
+    }
   } else {
     // Flat map: the same Earth imagery, unrolled. Pan and zoom, clamped so the map never leaves the stage.
     const R = Math.PI / 180, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -380,8 +470,8 @@ function draw() {
 }
 function drawPins() {
   if (!projection) return;
-  const visible = new Set(filtered().map(e => e.id)), centre = [-rotation[0], -rotation[1]];
-  const placed = [];
+  const visible = new Set(frontList.map(e => e.id)), centre = [-rotation[0], -rotation[1]];
+  const placed = [], width = stage.clientWidth, height = stage.clientHeight, weights = blendWeights();
   events.forEach(e => {
     const b = pinNodes.get(e.id), l = labelNodes.get(e.id);
     const d = view === 'map' ? 0 : d3.geoDistance([e.lon, e.lat], centre);
@@ -391,7 +481,7 @@ function drawPins() {
     b.classList.toggle('is-active', e.id === active?.id);
     b.classList.toggle('is-seen', seen.has(e.id)); b.querySelector('.fig').classList.toggle('is-seen', seen.has(e.id));
     b.classList.toggle('dim', !!active && e.id !== active.id);
-    const bal = balanced(), w = mixWeight(e); b.classList.toggle('off-focus', !bal && w < 1.3 && e.id !== active?.id); b.style.setProperty('--mixop', bal || w >= 1.3 ? 1 : .42);
+    const bal = !Object.keys(weights).length, w = 1 + 3 * (weights[e.topic] || 0); b.classList.toggle('off-focus', !bal && w < 1.3 && e.id !== active?.id); b.style.setProperty('--mixop', bal || w >= 1.3 ? 1 : .42);
     if (!on) return;
     placed.push({e, b, l, x, y, ox: x, oy: y, r: sizeOf(e) / 2 + 2, edge: d});
   });
@@ -405,17 +495,25 @@ function drawPins() {
     if (m > 30) { p.x = p.ox + dx / m * 30; p.y = p.oy + dy / m * 30; }
     p.b.style.left = p.x + 'px'; p.b.style.top = p.y + 'px';
     p.b.style.opacity = view === 'globe' && p.edge > 1.25 ? Math.max(.25, (Math.PI / 2 - p.edge) / (Math.PI / 2 - 1.25)) : '';
-    p.b.classList.toggle('tip-below', p.y < 150);
+    p.b.classList.toggle('tip-below', p.y < 190);
+    p.b.style.setProperty('--tip-x', (Math.min(width - 134, Math.max(134, p.x)) - p.x) + 'px');
   });
   // Place labels for the front-page stories, one per place, never on top of each other.
   const shown = [];
-  placed.filter(p => tour.on && p.e.id === tour.current && p.edge < 1.2).forEach(p => {
+  const spotlight = linked || active?.id || tour.current;
+  placed.filter(p => (spotlight ? p.e.id === spotlight : frontIds.has(p.e.id)) && p.edge < 1.2).forEach(p => {
     const lx = p.x + 12, ly = p.y;
-    if (shown.some(s => s.name === p.e.place || (Math.abs(s.x - lx) < 90 && Math.abs(s.y - ly) < 16))) return;
-    shown.push({name: p.e.place, x: lx, y: ly}); p.l.hidden = false; p.l.style.left = lx + 'px'; p.l.style.top = ly + 'px';
+    const labelWidth = Math.min(154, p.e.place.length * 7 + 28);
+    if (shown.length >= (width < 500 ? 2 : 4) || lx + labelWidth > width - 12 || ly < 75 || ly > height - 46) return;
+    if (placed.some(q => q !== p && q.x > lx && q.x < lx + labelWidth + 15 && Math.abs(q.y - ly) < 18)) return;
+    if (shown.some(s => s.name === p.e.place || (Math.abs(s.x - lx) < 150 && Math.abs(s.y - ly) < 24))) return;
+    shown.push({name: p.e.place, x: lx, y: ly});
+    p.l.hidden = false; p.l.style.left = lx + 'px'; p.l.style.top = ly + 'px';
   });
 }
+
 function flyTo(e, z) {
+  if (!world) return;
   cancelAnimationFrame(animation);
   if (view === 'map') {
     const f0 = {...flat}, z1m = z ? Math.max(flat.z, 2.4) : flat.z, t0 = performance.now(), durM = reduced.matches ? 0 : 800;
@@ -427,25 +525,25 @@ function flyTo(e, z) {
   const start = performance.now(), dur = reduced.matches ? 0 : 900;
   (function frame(now) { const t = dur ? Math.min(1, (now - start) / dur) : 1, k = t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; rotation = from.map((v, i) => v + (target[i] - v) * k); zoom = z0 + (z1 - z0) * k; draw(); if (t < 1) animation = requestAnimationFrame(frame); })(start);
 }
-function zoomTo(z) { const z0 = zoom, start = performance.now(); (function f(now) { const t = Math.min(1, (now - start) / 500); zoom = z0 + (z - z0) * t; draw(); if (t < 1) requestAnimationFrame(f); })(start); }
+function zoomTo(z) { if (reduced.matches) { zoom = z; draw(); return; } const z0 = zoom, start = performance.now(); (function f(now) { const t = Math.min(1, (now - start) / 500); zoom = z0 + (z - z0) * t; draw(); if (t < 1) requestAnimationFrame(f); })(start); }
 
-$$('[data-view]').forEach(b => b.onclick = () => { view = b.dataset.view; root.classList.toggle('world-map-mode', view === 'map'); cancelAnimationFrame(animation); $$('[data-view]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); $$('#map-hints span').forEach((h, i) => { if (HINTS[view][i]) h.lastChild.textContent = HINTS[view][i]; }); draw(); });
+$$('[data-view]').forEach(b => b.onclick = () => { tour.stop(true); view = b.dataset.view; root.classList.toggle('world-map-mode', view === 'map'); cancelAnimationFrame(animation); $$('[data-view]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); $$('#map-hints span').forEach((h, i) => { if (HINTS[view][i]) h.lastChild.textContent = HINTS[view][i]; }); draw(); });
 function zoomFlat(f, px, py) {
   const w = stage.clientWidth, h = stage.clientHeight, R = Math.PI / 180; px ??= w / 2; py ??= h / 2;
   const at = projection.invert([px, py]); flat.z = Math.max(1, Math.min(6, flat.z * f));
   const k = flat.k0 * flat.z; flat.lon = at[0] - (px - w / 2) / (k * R); flat.lat = at[1] + (py - h / 2) / (k * R); draw();
 }
 const HINTS = {globe: ['Orbit', 'Zoom'], map: ['Pan', 'Zoom']};
-$('#zoom-in').onclick = () => { resumeAt = performance.now() + 2000; cancelAnimationFrame(animation); if (view === 'map') return zoomFlat(1.5); zoom = Math.min(ZMAX, zoom * 1.3); draw(); };
-$('#zoom-out').onclick = () => { resumeAt = performance.now() + 2000; cancelAnimationFrame(animation); if (view === 'map') return zoomFlat(1 / 1.5); zoom = Math.max(.7, zoom / 1.3); draw(); };
-$('#reset-map').onclick = () => { cancelAnimationFrame(animation); if (view === 'map') { flat.z = 1; flat.lon = 0; flat.lat = 0; } else { rotation = [-16, -18, 0]; zoom = 1; } draw(); };
+$('#zoom-in').onclick = () => { tour.stop(true); resumeAt = performance.now() + 2000; cancelAnimationFrame(animation); if (view === 'map') return zoomFlat(1.5); zoom = Math.min(ZMAX, zoom * 1.3); draw(); };
+$('#zoom-out').onclick = () => { tour.stop(true); resumeAt = performance.now() + 2000; cancelAnimationFrame(animation); if (view === 'map') return zoomFlat(1 / 1.5); zoom = Math.max(.7, zoom / 1.3); draw(); };
+$('#reset-map').onclick = () => { tour.stop(true); cancelAnimationFrame(animation); if (view === 'map') { flat.z = 1; flat.lon = 0; flat.lat = 0; } else { rotation = [-16, -18, 0]; zoom = 1; } draw(); };
 $('#orbit-speed').oninput = e => { orbitSpeed = Number(e.target.value); $('#speed-value').textContent = orbitSpeed.toFixed(1) + '° / s'; };
 let drag = null;
 stage.addEventListener('pointerdown', e => { if (e.target.closest('button') || drag) return; tour.stop(true); cancelAnimationFrame(animation); drag = {id: e.pointerId, x: e.clientX, y: e.clientY, r: [...rotation], f: {...flat}}; stage.setPointerCapture(e.pointerId); });
 stage.addEventListener('pointermove', e => { if (!drag || e.pointerId !== drag.id) return; if (view === 'map') { const k = flat.k0 * flat.z * Math.PI / 180; flat.lon = drag.f.lon - (e.clientX - drag.x) / k; flat.lat = drag.f.lat + (e.clientY - drag.y) / k; draw(); return; } rotation = [drag.r[0] + (e.clientX - drag.x) * .28 / zoom, Math.max(-80, Math.min(80, drag.r[1] - (e.clientY - drag.y) * .28 / zoom)), 0]; draw(); });
 const end = e => { if (drag?.id === e.pointerId) { drag = null; resumeAt = performance.now() + 2000; } };
 stage.addEventListener('pointerup', end); stage.addEventListener('pointercancel', end);
-stage.addEventListener('wheel', e => { if (root.clientWidth < 701) return; e.preventDefault(); resumeAt = performance.now() + 2000; if (view === 'map') { tour.stop(true); cancelAnimationFrame(animation); const b = stage.getBoundingClientRect(); return zoomFlat(Math.exp(-e.deltaY * .0015), e.clientX - b.left, e.clientY - b.top); } zoom = Math.max(.7, Math.min(ZMAX, zoom * Math.exp(-e.deltaY * .0015))); draw(); }, {passive: false});
+stage.addEventListener('wheel', e => { if (root.clientWidth < 701) return; e.preventDefault(); tour.stop(true); cancelAnimationFrame(animation); resumeAt = performance.now() + 2000; if (view === 'map') { tour.stop(true); cancelAnimationFrame(animation); const b = stage.getBoundingClientRect(); return zoomFlat(Math.exp(-e.deltaY * .0015), e.clientX - b.left, e.clientY - b.top); } zoom = Math.max(.7, Math.min(ZMAX, zoom * Math.exp(-e.deltaY * .0015))); draw(); }, {passive: false});
 
 /* ---------- tour: a gentle ticker through the top stories ---------- */
 const DWELL = 6500;
@@ -475,9 +573,10 @@ const tour = {
   hold() { clearTimeout(this.timer); this.bar?.pause(); },
   release() { if (!this.on) return; const left = this.bar ? DWELL - (this.bar.currentTime || 0) : DWELL; this.bar?.play(); clearTimeout(this.timer); this.timer = setTimeout(() => this.next(), Math.max(800, left)); },
   stop(byUser) {
-    if (!this.on) return;
-    this.on = false; this.current = null; clearTimeout(this.timer); this.bar?.cancel();
     if (byUser) this.userStopped = true;
+    if (!this.on) return;
+    cancelAnimationFrame(animation);
+    this.on = false; this.current = null; clearTimeout(this.timer); this.bar?.cancel();
     $$('.pin.is-tour').forEach(p => p.classList.remove('is-tour'));
     $('#tour-card').hidden = true; $('#tour-toggle').setAttribute('aria-pressed', 'false'); $('#tour-label').textContent = this.userStopped ? 'Resume tour' : 'Play tour';
   }
@@ -485,6 +584,8 @@ const tour = {
 $('#tour-toggle').onclick = () => { if (tour.on) tour.stop(true); else { tour.start(); track('tour'); } };
 $('#tour-next').onclick = () => tour.next();
 $('#tour-open').onclick = () => { const id = $('#tour-open').dataset.id; if (id) openStory(id); };
+$('#tour-card').addEventListener('focusin', () => tour.hold());
+$('#tour-card').addEventListener('focusout', e => { if (!e.currentTarget.contains(e.relatedTarget)) tour.release(); });
 $('#tour-card').addEventListener('pointerenter', () => tour.hold()); $('#tour-card').addEventListener('pointerleave', () => tour.release());
 
 /* ---------- ambient orbit when nothing else is happening ---------- */
@@ -493,7 +594,7 @@ new IntersectionObserver(en => { mapVisible = en[0].isIntersecting; }, {threshol
 function frame(now) {
   requestAnimationFrame(frame);
   if (now - last < 33) return; const dt = Math.min(100, now - (last || now)); last = now;
-  const idle = world && !reduced.matches && !document.hidden && mapVisible && view === 'globe' && !active && !drag && !tour.on && !linked && now > resumeAt && orbitSpeed > 0 && !pins.querySelector('.pin:hover');
+  const idle = world && !reduced.matches && !document.hidden && mapVisible && view === 'globe' && !active && !drag && !tour.on && !linked && !query && document.activeElement !== $('#search') && !$('#about-dialog').open && now > resumeAt && orbitSpeed > 0 && !pins.querySelector('.pin:hover');
   if (!idle) return;
   rotation[0] = (rotation[0] + dt * orbitSpeed / zoom / 1000) % 360; draw();
 }
@@ -526,7 +627,7 @@ requestAnimationFrame(frame);
 initEarth();
 // A shared link (#s-<story id>) opens that story; editions roll every 3 hours, so it may be gone.
 const linked0 = (location.hash.match(/^#s-(.+)$/) || [])[1];
-if (linked0) { const hit = events.find(e => e.id === decodeURIComponent(linked0)); if (hit) { tour.userStopped = true; openStory(hit.id, false); } else { toast('That story has rolled off the globe. Here is the world right now.'); try { history.replaceState(null, '', location.pathname); } catch (e) {} } }
+if (linked0) { let id; try { id = decodeURIComponent(linked0); } catch {} const hit = events.find(e => e.id === id); if (hit) { tour.userStopped = true; openStory(hit.id, false); } else { toast('That story has rolled off the globe. Here is the world right now.'); try { history.replaceState(null, '', location.pathname); } catch (e) {} } }
 // Start the tour shortly after arrival, unless the reader has asked for less motion.
-if (!reduced.matches) setTimeout(() => { if (!active && !linked && !drag && !tour.userStopped) tour.start(); }, 2500);
+if (!reduced.matches) setTimeout(() => { if (!active && !linked && !drag && !tour.userStopped && !$('#about-dialog').open) tour.start(); }, 2500);
 })();

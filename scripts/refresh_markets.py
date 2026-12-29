@@ -15,6 +15,8 @@ from market_data import FACTORS, POOLS, build
 
 ICI = "https://www.ici.org/research/stats/combined_flows"
 TREASURY = "https://home.treasury.gov/news/press-releases/"
+TIC_ARCHIVE = ("https://home.treasury.gov/data/treasury-international-capital-tic-system/"
+               "tic-press-releases-by-topic/")
 GOLD = "https://www.gold.org/goldhub/research/gold-etfs-holdings-and-flows/"
 NUMBER = r"[−+\-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
 
@@ -82,8 +84,6 @@ def latest_treasury():
         try:
             page = fetch(TREASURY, params=params)
         except requests.RequestException:
-            if params is None:
-                raise
             continue
         for link in page.find_all("a", href=True):
             if not link.get_text(" ", strip=True).lower().startswith("treasury international capital data for "):
@@ -91,7 +91,18 @@ def latest_treasury():
             url = urljoin(TREASURY, link["href"])
             if urlsplit(url).hostname == "home.treasury.gov" and url.startswith(TREASURY):
                 return parse_treasury(fetch(url), url)
-    raise ValueError("no monthly TIC press release in the Treasury listing")
+    # The latest monthly release often scrolls off the main Treasury listing.
+    archive = fetch(TIC_ARCHIVE)
+    for section in archive.find_all("p"):
+        if not section.get_text(" ", strip=True).lower().startswith("previous releases"):
+            continue
+        for link in section.find_all("a", href=True):
+            if not re.fullmatch(r"\d{1,2}/\d{1,2}/\d{4}", link.get_text(strip=True)):
+                continue
+            url = urljoin(TIC_ARCHIVE, link["href"]).rstrip("/") + "/"
+            if url.startswith(TREASURY):
+                return parse_treasury(fetch(url), url)
+    raise ValueError("no monthly TIC press release in the Treasury listing or archive")
 
 
 def parse_gold(page, url):
@@ -105,7 +116,7 @@ def parse_gold(page, url):
     match = re.search(
         rf"Global (?:physically[- ]backed )?gold ETFs(?:\s+\d+)?\s+"
         rf"(?:attracted|recorded|saw|continued to expand, adding|added|lost|shed)\s+"
-        rf"(?:net (?:inflows|outflows) of\s+)?US\$({NUMBER})\s*(?:bn|billion)\b"
+        rf"(?:(?:(?:net|modest|strong|small|significant|slight)\s+)*(?:inflows|outflows) of\s+)?US\$({NUMBER})\s*(?:bn|billion)\b"
         rf"([^.!?]{{0,45}})",
         text, re.IGNORECASE,
     )
@@ -160,7 +171,8 @@ def validate_market(candidate, previous):
             raise ValueError(f"incomplete market {key}; keeping the previous snapshot")
         for entry in series:
             values = entry[column]
-            if len(values) != len(dates) or not all(math.isfinite(value) for value in values):
+            if (len(values) != len(dates) or not all(math.isfinite(value) for value in values)
+                    or (key == "pools" and min(values) <= 0)):
                 raise ValueError(f"invalid series: {entry['id']}")
 
 

@@ -9,86 +9,61 @@
   <link rel="stylesheet" href="../fonts.css">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="../section-nav.css">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'><rect width='40' height='40' rx='9' fill='%23183f35'/><path d='M7 15c5-7 10 7 15 0s8-3 11-1M7 23c5-7 10 7 15 0s8-3 11-1M7 31c5-7 10 7 15 0s8-3 11-1' fill='none' stroke='%23dbebc7' stroke-width='2' stroke-linecap='round'/></svg>">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 </head>
 <body>
   <header class="masthead">
-    <div class="brand">
-      <svg class="logo" viewBox="0 0 40 40" aria-hidden="true">
-        <rect width="40" height="40" rx="9"/>
-        <path d="M7 15c5-7 10 7 15 0s8-3 11-1M7 23c5-7 10 7 15 0s8-3 11-1M7 31c5-7 10 7 15 0s8-3 11-1"/>
-      </svg>
-      <div>
-        <h1>Market Currents</h1>
-        <p class="tag">Market moves and investor flows</p>
-      </div>
-    </div>
+    <a href="../" class="wordmark" aria-label="Paper Planet home"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13"/><ellipse cx="16" cy="16" rx="6" ry="13"/><path d="M3 16h26M6 8h20M6 24h20"/></svg>Paper Planet<span class="brand-period">.</span></a>
     <nav class="section-nav" aria-label="Sections"><a href="../">World</a><a href="./" aria-current="page">Markets</a></nav>
     <div class="header-actions">
+      <button class="live" id="liveBadge" aria-label="Reload published market snapshot" title="Reload published market snapshot">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0 -1 6M20 4v6h-6"/></svg>
+        <span id="liveText" role="status">Loading</span>
+      </button>
       <button class="about-btn" id="aboutBtn">Methodology</button>
-      <button class="live" id="liveBadge" aria-label="Reload published market snapshot" title="Reload published market snapshot"><span class="dot"></span><span id="liveText" role="status">Loading</span></button>
+      <button class="action share" id="shareView" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>Share
+      </button>
     </div>
   </header>
 
   <main class="app">
-    <section class="stage" id="stage" aria-labelledby="mapTitle">
-      <div class="market-intro">
-        <div class="market-brief">
-          <h2 id="storyText">Reading market data…</h2>
-          <p id="briefPeriod" class="brief-period"></p>
-          <p id="sharedNotice" class="brief-period" role="status" hidden></p>
-        </div>
-        <div class="stat macro-stat">
-          <span class="k">M2 estimate · 4 regions</span>
-          <span class="v" id="statM2">–</span>
-        </div>
+    <div class="market-intro">
+      <div class="market-brief">
+        <h1 id="storyText">Reading market data…</h1>
+        <p id="briefPeriod" class="brief-period"></p>
+        <p id="sharedNotice" class="brief-period" role="status" hidden></p>
       </div>
-
+      <dl class="summary">
+        <div><dt>M2 est. · 4 regions</dt><dd id="statM2">–</dd></div>
+        <div><dt>Modeled flow</dt><dd id="statMoved">–</dd></div>
+        <div><dt>Net value change</dt><dd id="statNet">–</dd></div>
+      </dl>
+    </div>
+    <section class="stage" id="stage" aria-labelledby="mapTitle">
       <div class="map">
         <header class="map-header">
-          <h2 id="mapTitle">Market map</h2>
-          <button class="map-share" id="shareView" disabled>Share view</button>
+          <h2 id="mapTitle">Market <em>currents</em></h2>
+          <button id="motionToggle" aria-label="Pause flow animation" title="Pause flow animation">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-pause" d="M8 5v14M16 5v14"/><path class="i-play" d="M6 5v14l12-7z"/></svg>
+          </button>
+          <div class="seg" id="seg" role="group" aria-label="Market window">
+            <button data-win="1" class="on" aria-pressed="true" disabled>1D</button>
+            <button data-win="5" aria-pressed="false" disabled>1W</button>
+            <button data-win="21" aria-pressed="false" disabled>1M</button>
+          </div>
         </header>
-        <div class="map-context">
-          <span>Gross implied flow <b id="statMoved">–</b></span>
-          <span>Net change in tracked value <b id="statNet">–</b></span>
-        </div>
         <div class="field-area" id="fieldArea">
           <div class="fluid-wrap" id="fluidWrap">
             <canvas id="fluid" aria-label="Asset valuations and directional routes showing modeled allocation"></canvas>
             <div class="labels" id="labels"></div>
           </div>
-          <aside class="poolcard" id="poolCard" hidden>
-            <button class="x" id="poolClose" aria-label="Close pool details">
-              <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
-            </button>
-            <div class="pc-head"><span class="swatch" id="pcSwatch"></span><h3 id="pcName"></h3></div>
-            <p class="pc-note" id="pcNote"></p>
-            <div class="pc-nums">
-              <div><span class="k">Estimated USD value</span><span class="v" id="pcSize"></span></div>
-              <div><span class="k" id="pcChgLabel">Change</span><span class="v" id="pcChg"></span></div>
-            </div>
-            <p id="pcPeriod" class="pc-note"></p>
-            <div class="pc-reported" id="pcReported" hidden>
-              <h4>Published gold ETF flows</h4>
-              <p>Global physically backed funds · <time id="pcGoldPeriod"></time></p>
-              <dl>
-                <div><dt>Net flow</dt><dd id="pcGoldFlow"></dd></div>
-                <div id="pcGoldAssetsRow"><dt>Change in fund assets</dt><dd id="pcGoldAssets"></dd></div>
-              </dl>
-              <p id="pcGoldCompare" hidden></p>
-              <p id="pcGoldCoverage">The ETF report and the selected map window have their own dates.</p>
-              <a id="pcGoldSource" href="https://www.gold.org/goldhub/data/gold-etfs-holdings-and-flows">World Gold Council report</a>
-            </div>
-            <svg class="spark" id="pcSpark" viewBox="0 0 300 70" preserveAspectRatio="none"></svg>
-            <div class="pc-flows">
-              <div><h4>Implied inflows</h4><ul id="pcIn"></ul></div>
-              <div><h4>Implied outflows</h4><ul id="pcOut"></ul></div>
-            </div>
-          </aside>
+        </div>
+        <div class="guide">
+          <span id="focusHint">Select an asset to explore its routes</span>
+          <span>Arrows show modeled shifts in value</span>
         </div>
       </div>
-
       <div class="timeline">
         <button class="play" id="playBtn" aria-label="Play history" disabled>
           <svg viewBox="0 0 24 24" class="i-play"><path d="M8 5.5v13l10.5-6.5z"/></svg>
@@ -99,33 +74,108 @@
             <canvas id="netBars" aria-hidden="true"></canvas>
             <input type="range" id="daySlider" disabled min="1" max="1" value="1" aria-label="Pick a day">
           </div>
-          <div class="dates"><span id="dateFirst"></span><strong id="dateLabel">–</strong><span id="dateLast"></span></div>
+          <div class="dates"><span id="dateFirst"></span><span>Daily change in tracked value</span><span id="dateLast"></span></div>
         </div>
-        <div class="seg" id="seg" role="group" aria-label="Market window">
-          <button data-win="1" class="on" aria-pressed="true" disabled>1D</button>
-          <button data-win="5" aria-pressed="false" disabled>1W</button>
-          <button data-win="21" aria-pressed="false" disabled>1M</button>
+        <div class="day-controls">
+          <button id="prevDay" aria-label="Previous observation" disabled><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
+          <strong id="dateLabel">–</strong>
+          <button id="nextDay" aria-label="Next observation" disabled><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+          <button id="latestDay" disabled>Latest</button>
         </div>
       </div>
     </section>
 
-    <aside class="side">
-      <article class="card feature" id="gold-story" tabindex="-1" aria-labelledby="goldStoryTitle">
-        <h2 id="goldStoryTitle">Gold ETFs saw inflows as their assets fell</h2>
-        <p class="feature-period">October 2026 · Global physically backed gold ETFs</p>
-        <dl class="feature-figures">
-          <div><dt>Net inflow</dt><dd id="goldStoryFlow" class="up"></dd></div>
-          <div><dt>Change in fund assets</dt><dd id="goldStoryAssets" class="down"></dd></div>
-        </dl>
-        <p>A lower gold price reduced the value of existing holdings despite new investment.</p>
-        <a class="feature-source" href="https://www.gold.org/goldhub/research/gold-etfs-holdings-and-flows/2026/11">World Gold Council · October report</a>
-        <div class="feature-actions">
-          <button class="action" id="exploreGold" disabled>Explore Gold</button>
-          <button class="action" id="shareStory">Share story</button>
-          <a class="action" href="gold-etfs-october-2026.png" download>Download card</a>
+    <aside class="side" aria-label="Asset explorer">
+      <section id="rankings">
+        <div class="card-h">
+          <h2>Asset moves</h2>
+          <div class="seg" id="units" role="group" aria-label="Rank by change">
+            <button disabled data-unit="pct" aria-pressed="true" class="on" aria-label="Percentage change">%</button>
+            <button disabled data-unit="delta" aria-pressed="false" aria-label="Dollar change">USD</button>
+          </div>
         </div>
-      </article>
+        <div class="list-head"><span>Asset</span><span id="trendTitle">1M trend</span><span id="windowLabel">1D change</span></div>
+        <ol class="levels" id="levels"></ol>
+      </section>
+      <section class="poolcard" id="poolCard" aria-labelledby="pcName" hidden>
+        <div class="pc-head">
+          <span class="swatch" id="pcSwatch"></span><h3 id="pcName"></h3>
+          <button class="x" id="poolClose" aria-label="Close pool details">
+            <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
+        <p class="pc-note" id="pcNote"></p>
+        <div class="pc-nums">
+          <div><span class="k">Estimated USD value</span><span class="v" id="pcSize"></span></div>
+          <div><span class="k" id="pcChgLabel">Change</span><span class="v" id="pcChg"></span></div>
+        </div>
+        <p id="pcPeriod" class="pc-note"></p>
+        <div class="compare">
+          <label for="compareAsset">Compare with</label>
+          <select id="compareAsset"><option value="">Choose asset</option></select>
+        </div>
+        <div class="chart-box">
+          <div class="chart-label" id="chartLabel"></div>
+          <div class="chart-legend" id="chartLegend"></div>
+          <svg id="pcSpark" viewBox="0 0 300 90" preserveAspectRatio="none" aria-hidden="true"></svg>
+          <input id="inspectDay" type="range" aria-label="Inspect historical change">
+          <div class="chart-dates"><span id="chartStart"></span><span id="chartEnd"></span></div>
+        </div>
+        <div class="compare-results" id="compareResults" hidden></div>
+        <div class="pc-flows">
+          <h4>Modeled routes</h4>
+          <div class="flow-head"><span>Other asset</span><span>In</span><span>Out</span></div>
+          <div id="pcRoutes"></div>
+        </div>
+        <div class="pc-reported" id="pcReported" hidden>
+          <h4>Published gold ETF flows</h4>
+          <p>Global physically backed funds · <time id="pcGoldPeriod"></time></p>
+          <dl>
+            <div><dt>Net flow</dt><dd id="pcGoldFlow"></dd></div>
+            <div id="pcGoldAssetsRow"><dt>Change in fund assets</dt><dd id="pcGoldAssets"></dd></div>
+          </dl>
+          <p id="pcGoldCompare" hidden></p>
+          <p id="pcGoldCoverage">The ETF report and the selected map window have their own dates.</p>
+          <a id="pcGoldSource" href="https://www.gold.org/goldhub/data/gold-etfs-holdings-and-flows">World Gold Council report</a>
+        </div>
+      </section>
+    </aside>
 
+    <section class="market-notes" aria-label="Market detail">
+      <div>
+        <section class="card">
+          <div class="card-h"><h2>Largest modeled routes</h2></div>
+          <ol class="currents" id="currents"></ol>
+        </section>
+        <section class="card" id="newsSection" hidden>
+          <div class="card-h"><h2>Economy in the news</h2></div>
+          <div id="economyNews"></div>
+          <a class="feature-source" href="../">Explore the world edition</a>
+        </section>
+      </div>
+      <div>
+        <section class="card">
+          <div class="card-h"><h2>Market indicators</h2></div>
+          <p class="report-note" id="indicatorPeriod"></p>
+          <div class="weather" id="weather"></div>
+        </section>
+        <article class="card feature" id="gold-story" tabindex="-1" aria-labelledby="goldStoryTitle">
+          <h2 id="goldStoryTitle">Gold ETFs saw inflows as their assets fell</h2>
+          <p class="feature-period">Archive · October 2026 · Global physically backed gold ETFs</p>
+          <dl class="feature-figures">
+            <div><dt>Net inflow</dt><dd id="goldStoryFlow" class="up"></dd></div>
+            <div><dt>Change in fund assets</dt><dd id="goldStoryAssets" class="down"></dd></div>
+          </dl>
+          <p>A lower gold price reduced the value of existing holdings despite new investment.</p>
+          <a class="feature-source" href="https://www.gold.org/goldhub/research/gold-etfs-holdings-and-flows/2026/11">World Gold Council · October report</a>
+          <div class="feature-actions">
+            <button class="action" id="exploreGold" disabled>Explore Gold</button>
+            <button class="action" id="shareStory">Share story</button>
+            <a class="action" href="gold-etfs-october-2026.png" download>Download card</a>
+          </div>
+        </article>
+
+      </div>
       <section class="card reported" aria-labelledby="reportedTitle">
         <div class="card-h"><h2 id="reportedTitle">Published flow data</h2></div>
         <p class="report-note">Dated snapshots from external reports. These figures have their own coverage and reporting periods and are independent of the map’s modeled routes.</p>
@@ -162,22 +212,7 @@
 
       </section>
 
-      <section class="card">
-        <div class="card-h"><h2>Largest implied routes</h2></div>
-        <ol class="currents" id="currents"></ol>
-      </section>
-
-      <section class="card">
-        <div class="card-h"><h2>Market weather</h2></div>
-        <div class="weather" id="weather"></div>
-      </section>
-
-      <section class="card">
-        <div class="card-h"><h2>Pools</h2></div>
-        <ul class="levels" id="levels"></ul>
-      </section>
-
-    </aside>
+    </section>
   </main>
 
   <dialog id="shareDialog" aria-labelledby="shareTitle">
@@ -194,19 +229,20 @@
   <dialog id="about" aria-labelledby="aboutTitle">
     <h2 id="aboutTitle">How Market Currents works</h2>
     <p>The map shows changes in estimated USD value and modeled allocation routes. For each date in the selected window, the model compares estimated USD values with the previous data point. It matches the smaller of total gains and total losses, then allocates that amount using each source’s share of losses and each destination’s share of gains.</p>
-    <p>Weekly and monthly views add those daily allocations by direction. A pool can show both implied inflows and outflows even when its value rose overall. Gross implied flow sums the matched amounts across dates. The top node accounts for unmatched daily gains and losses and shows their net total.</p>
-    <p>Node size starts from the pool’s value at the beginning of the selected window. The ring expands for gains and contracts for losses, with changes exaggerated for visibility. Wider, brighter paths represent larger implied flows. Asset circles give a small shake when moving dots reach them along a modeled path. Hover over or select a pool to highlight its incoming and outgoing flows.</p>
-    <p><b>Be aware:</b> this is <i>implied</i> flow. A falling market isn't literally cash walking to another market; prices also move with no money changing hands. Read it as "where value shifted", not as a ledger of trades.</p>
+    <p>The 1D, 1W and 1M windows span 1, 5 and 21 daily changes respectively, based on U.S. trading days plus any more recent crypto dates. Weekly and monthly views add those daily allocations by direction. A pool can show both implied inflows and outflows even when its value rose overall. Modeled flow sums the matched amounts across dates. The top node accounts for unmatched daily gains and losses and shows their net total.</p>
+    <p>Node size starts from the pool’s value at the beginning of the selected window. The ring expands for gains and contracts for losses, with changes exaggerated for visibility. Wider, brighter paths represent larger implied flows. Asset circles give a small shake when moving dots reach them along a modeled path. Hover over or select a pool to see incoming routes in mint and outgoing routes in amber. The route counts include unmatched changes.</p>
+    <p><b>These are estimates.</b> Prices can move without a trade. Arrows do not identify actual transfers between investors or markets.</p>
+    <p>The ranking shows up to 21 observations of trend. The comparison chart uses the selected window. In the one-day view, it also shows the previous month for context. Both lines start at zero percent. The route table uses the selected map window.</p>
     <h3>Market value and broad money</h3>
     <p>Tracked pools total <b id="statTotal">–</b> at the selected date. This sum adds the estimated USD values of all displayed pools, including broad money, stocks, bonds, gold, commodities and crypto. Some exposures overlap. The sum is a dashboard total, and its scope differs from global M2 or investable cash.</p>
     <p>At the selected date, the app’s U.S., euro-area, China and Japan money pools sum to <b id="m2Subtotal">–</b>. This app uses approximate local M2 levels for three of those regions. <a href="https://streetstats.finance/liquidity/money/">StreetStats’ global M2 methodology</a> uses published M2 series for those four regions converted to USD.</p>
     <h3>Sources</h3>
     <ul>
-      <li><b>Currencies:</b> M2 money stock in local units × daily FX rate. US M2 from FRED (monthly, smoothed daily). Euro, Yuan and Yen use approximate local M2 levels. Pound uses an approximate UK M4 level.</li>
+      <li><b>Currencies:</b> M2 money stock in local units × daily FX rate. US M2 from FRED (monthly, interpolated between observations). <span id="usM2Date"></span> Euro, Yuan and Yen use approximate local M2 levels. Pound uses an approximate UK M4 level.</li>
       <li><b>Stocks, bonds, commodities:</b> approximate total market size, moved each day by a proxy (S&amp;P 500, ACWX, GOVT, BNDX, DBC).</li>
       <li><b>Gold:</b> ~219,500 tonnes of above-ground gold × the COMEX price.</li>
-      <li><b>Crypto:</b> total market cap from CoinGecko; history follows BTC and ETH.</li>
-      <li><b>Weather:</b> VIX, US 10Y yield, Dollar Index, crude, copper (Yahoo Finance), Fed funds and M2 growth (FRED).</li>
+      <li><b>Crypto:</b> total market cap from CoinGecko; history follows BTC and ETH. Market size anchors are recalibrated at each refresh, so historical USD estimates can change.</li>
+      <li><b>Market indicators:</b> VIX, US 10Y yield, Dollar Index, crude, copper (Yahoo Finance), Fed funds and M2 growth (FRED).</li>
     </ul>
     <p class="fine">Market snapshots refresh roughly daily. Published reports update on their own schedules. The Gold story and its share card are an archived October 2026 example.</p>
     <form method="dialog"><button class="about-close">Got it</button></form>

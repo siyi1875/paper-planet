@@ -77,21 +77,21 @@ and link back to them.
 
 Paper Planet pairs a searchable edition with a rotatable globe. Select a headline
 or map marker to read its summary and center its location. Switch to the flat map
-to see every location. Tone filters and search apply to both the map and list.
+to see every location. Tone, region, unread and text filters apply to both the map and list. Tap a
+topic to favor it, drag the handle to blend topics, or drag labels to reorder them.
+Opening a story keeps the reading order stable until the reader returns to the list.
 
 The static frontend is `site/index.html`, `site/atlas.css`, and `site/atlas.js`.
 D3, country geometry, the Earth texture, and fonts are bundled locally; there is no frontend build.
-Globe navigation respects reduced motion. On small screens the globe sits above
-the edition, and selecting a story scrolls to its reading view.
+Globe navigation respects reduced motion. On small screens the globe sits between the lead
+and the remaining stories. Selecting a story scrolls to its reading view.
 
 Geography comes from Natural Earth via world-atlas. D3 and font licenses are
 included in `site/vendor`, `site/fonts`, and `site/assets`.
 
-The globe slowly rotates while idle. Near-center news locations briefly reveal
-clickable previews; highlights last 2.2 seconds while the globe keeps rotating. Hovering or focusing a preview holds its text in place without stopping the globe. Use Pause
-orbit to stop discovery. Reading a story, dragging, searching, the flat map, and
-reduced-motion preferences suspend rotation. The floating controls adjust rotation speed and switch to a static full-world map. Occasional soft lens-flare streaks highlight
-locations without affecting read progress.
+The optional tour cycles through up to eight stories with 6.5 seconds per stop.
+Map interaction, searching and reading a story stop the tour. Reduced motion
+disables autoplay. The vector globe renders only when WebGL is unavailable.
 
 The globe uses a small native WebGL renderer for texture and atmospheric lighting,
 with the vector atlas as a fallback when WebGL is unavailable. The pale studio
@@ -105,10 +105,16 @@ serves the JSON snapshots and assets directly. The existing **Refresh Paper Plan
 workflow still checks GDELT every three hours. It checks market prices and publisher
 releases about once a day, with an immediate check on a manual workflow run.
 
+- **Asset moves** ranks all twelve pools by percentage or dollar change over the
+  selected 1, 5 or 21 observations. Selecting a route opens a comparison. The
+  comparison chart follows the map window, with a trailing month of context
+  for the one-day view. A shared view includes
+  both asset IDs, the map window and dates. Modeled routes describe repricing.
 - **Market prices and macro series** use Yahoo Finance, FRED and CoinGecko inputs.
   The map recomputes valuations and implied routes from the published snapshot.
   Monthly source series and fixed market-size and money-stock assumptions are
-  disclosed in Methodology. A daily run does not create new observations for these.
+  disclosed in Methodology. U.S. M2 is held flat after its last monthly observation.
+  Missing crypto inputs prevent an incomplete refresh from replacing the snapshot.
 - **Reports** keep the source's own dates. ICI fund-flow estimates are weekly,
   U.S. Treasury TIC securities purchases are monthly, and the World Gold Council
   panel uses its monthly gold ETF report. A blocked source or a changed release

@@ -45,11 +45,11 @@
       <div class="mobile-live" id="mobile-live"></div>
       <h1>The world, <em>unfolding.</em></h1>
       <div class="mixbar" id="mixbar">
-        
+        <div class="mix-caption"><span>Topic mix</span><span id="mix-readout"></span></div>
         <div class="mixbar-glass" id="mix-glass" title="Slide between two topics to blend them; drag a topic to move it">
           <div class="mixbar-aura" aria-hidden="true"><i></i><i></i><i></i></div>
           <div class="mixbar-stops" id="mix-stops"></div>
-          <span class="mix-readout" id="mix-readout" hidden></span><div class="mixbar-track" aria-hidden="true"><i class="mixbar-fill" id="mix-fill"></i></div>
+          <div class="mixbar-track" aria-hidden="true"><i class="mixbar-fill" id="mix-fill"></i></div>
           <div class="mixbar-thumb" id="mix-thumb" role="slider" tabindex="0" aria-label="Blend of topics on your front page" aria-valuemin="0" aria-valuemax="100"><i></i><i></i><i></i></div>
         </div>
         <div class="mixbar-hint">Slide between two topics to blend them · drag a topic to move it</div>
@@ -61,7 +61,12 @@
           <button data-filter="neutral" aria-pressed="false"><i class="tone-dot neutral"></i>Neutral <span class="count" data-count="neutral"></span></button>
           <button data-filter="good" aria-pressed="false"><i class="tone-dot good"></i>Good <span class="count" data-count="good"></span></button>
         </div>
-        <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="search" type="search" placeholder="Find a place or a story" aria-label="Find a place or a story"></label>
+        <div class="search-tools">
+        <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="search" type="search" placeholder="Search stories" aria-label="Find a place or a story"></label>
+        <select id="region" aria-label="Filter by region"><option value="">All regions</option></select>
+        <button id="unread" aria-pressed="false">Unread</button>
+        </div>
+        <div class="result-line" hidden><span id="result-count" role="status"></span><button id="reset-filters">Clear filters</button></div>
       </div>
     </div>
     <div id="lead"></div>

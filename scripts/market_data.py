@@ -113,10 +113,8 @@ def ffill(series, dates):
 def interp_monthly(series, dates):
     """FRED monthly averages → smooth daily curve (anchored mid-month)."""
     pts = sorted((date.fromisoformat(k) + timedelta(days=14), v) for k, v in series.items())
-    if len(pts) >= 2:  # extrapolate one month past the last print
-        (d1, v1), (d2, v2) = pts[-2], pts[-1]
-        pts.append((d2 + (d2 - d1), v2 + (v2 - v1)))
-        pts.append((d2 + 2 * (d2 - d1), v2 + 2 * (v2 - v1)))
+    # Hold the last observation. Projecting the previous growth rate forward
+    # generated apparent daily US money flows before a new release existed.
     out = []
     for ds in dates:
         d = date.fromisoformat(ds)
@@ -137,7 +135,7 @@ def build():
     tickers = sorted({p["ticker"] for p in POOLS if "ticker" in p}
                      | {f["ticker"] for f in FACTORS if "ticker" in f}
                      | {"BTC-USD", "ETH-USD"})
-    start = (date.today() - timedelta(days=500)).isoformat()
+    start = (date.today() - timedelta(days=620)).isoformat()
     errors = []
 
     def safe(fn, *a):
@@ -176,10 +174,10 @@ def build():
         elif k == "gold" and yf.get(p["ticker"]):
             s = ffill(yf[p["ticker"]], dates)
             sizes = [GOLD_ABOVE_GROUND_TONNES * TROY_OZ_PER_TONNE * v / 1e12 for v in s]
-        elif k == "crypto" and yf.get("BTC-USD"):
+        elif k == "crypto" and yf.get("BTC-USD") and yf.get("ETH-USD") and cg:
             btc = ffill(yf["BTC-USD"], dates)
-            eth = ffill(yf["ETH-USD"], dates) if yf.get("ETH-USD") else btc
-            total = cg[0] if cg else 2.2
+            eth = ffill(yf["ETH-USD"], dates)
+            total = cg[0]
             sizes = [total * (0.72 * b / btc[-1] + 0.28 * e / eth[-1]) for b, e in zip(btc, eth)]
         elif k == "fred_m2" and m2:
             sizes = [v / 1000 for v in interp_monthly(m2, dates)]
@@ -211,7 +209,8 @@ def build():
         "dates": dates,
         "pools": pools_out,
         "factors": factors_out,
-        "meta": {"btcDominance": cg[1] if cg else None,
+        "meta": {"usM2Through": max(m2)[:7] if m2 else None,
+                 "btcDominance": cg[1] if cg else None,
                  "cryptoTotal": cg[0] if cg else None,
                  "buildSeconds": round(time.time() - t0, 2),
                  "errors": errors},
