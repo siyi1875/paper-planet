@@ -69,6 +69,23 @@ jobs:
               except Exception as error:
                   print(f"::notice::Using the repository seed for {name}: {error}")
           PY
+      - name: Restore chart history and daily editions
+        id: archives
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            site/data/editions.json
+            site/markets/data/history.json
+            site/markets/data/gold.json
+          key: atlas-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: atlas-v1-
+      - name: Preserve the previous edition and refresh monthly observations
+        env:
+          PAGES_URL: ${{ steps.pages.outputs.base_url }}
+        run: |
+          python scripts/recover_atlas.py
+          python scripts/atlas_pages.py --collect
+          python scripts/history.py
       - name: Build the edition from GDELT
         timeout-minutes: 8
         continue-on-error: true
@@ -93,7 +110,20 @@ jobs:
             site/markets/data/reports.json
           key: ${{ steps.editions.outputs.cache-primary-key }}
       - name: Render the published edition and market snapshot into HTML
-        run: python scripts/render_summaries.py
+        run: |
+          python scripts/render_summaries.py
+          python scripts/atlas_pages.py
+          python tests/check_publication.py
+      - name: Save chart and daily history
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            site/data/editions.json
+            site/markets/data/history.json
+            site/markets/data/gold.json
+          key: ${{ steps.archives.outputs.cache-primary-key }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

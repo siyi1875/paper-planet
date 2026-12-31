@@ -50,9 +50,10 @@ const glyph = e => '<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true">'+
 const kicker = (e, g) => '<span class="kicker" data-tone="'+esc(e.tone)+'">'+(g?glyph(e):'')+'<span class="tone">'+TONES[e.tone]+'</span><span>·</span><span>'+esc(e.place)+(e.country&&e.country!==e.place?', '+esc(e.country):'')+'</span></span>';
 
 /* ---------- data ---------- */
+const archive = document.body.dataset.edition, homeRegion = document.body.dataset.region || '';
 let data;
 try {
-  const r = await fetch('data/events.json', {cache: 'no-cache'});
+  const r = await fetch(archive ? '/data/'+archive+'.json' : '/data/events.json', {cache: 'no-cache'});
   if (!r.ok) throw Error();
   data = await r.json();
   if (!data.events?.length || !data.day) throw Error();
@@ -85,10 +86,11 @@ function blendWeights() {
 }
 const balanced = () => Object.keys(blendWeights()).length === 0;
 const mixWeight = e => 1 + 3 * (blendWeights()[e.topic] || 0);
-let region = '', unread = false;
+let region = homeRegion, unread = false;
 for (const [key, label] of Object.entries(REGIONS)) {
   if (events.some(e => e.continent === key)) $('#region').add(new Option(label, key));
 }
+$('#region').value = region;
 let seen = new Set(), active = null, filter = 'all', query = '', view = 'globe', rotation = [-16, -18, 0], zoom = 1, projection, world, animation;
 const ZMAX = 6;
 const flat = {z: 1, lon: 0, lat: 0, k0: 1};
@@ -99,6 +101,11 @@ try { seen = new Set(JSON.parse(localStorage.getItem(storageKey) || '[]').filter
 /* ---------- live edition line ---------- */
 function liveLine() {
   const pill = $('#live-pill');
+  if (archive) {
+    $('#live-text').textContent='Archive · '+archive+' · '+data.day.updated;
+    $('#mobile-live').textContent=$('#live-text').textContent;
+    return;
+  }
   if (isSeed) { $('#live-text').innerHTML = '<b>SAMPLE</b> Bundled stories · replaced by the first automatic run'; pill.classList.remove('is-live'); $('#mobile-live').innerHTML = pill.innerHTML; return; }
   const gen = data.meta?.generated_at ? new Date(data.meta.generated_at) : null;
   const ageMin = gen ? (Date.now() - gen) / 60000 : Infinity;
@@ -335,9 +342,14 @@ function applyFilters() {
 $$('[data-filter]').forEach(b => b.onclick = () => { filter = b.dataset.filter; applyFilters(); });
 $('#search').onfocus = () => tour.stop(true);
 $('#search').oninput = e => { query = e.target.value.trim().toLowerCase(); applyFilters(); };
-$('#region').onchange = e => { region = e.target.value; applyFilters(); };
+$('#region').onchange = e => {
+  region = e.target.value;
+  if (homeRegion) { location.href = region ? '/news/'+region.replace('_','-')+'/' : '/'; return; }
+  applyFilters();
+};
 $('#unread').onclick = () => { unread = !unread; applyFilters(); };
 $('#reset-filters').onclick = () => {
+  if (homeRegion) { location.href='/'; return; }
   query = region = $('#search').value = $('#region').value = '';
   filter = 'all';
   unread = false;
@@ -378,7 +390,7 @@ function applyHiRes() {
 }
 function wantHiRes() {
   if (hiRes) return; hiRes = 1;
-  hiImage = new Image(); hiImage.src = 'assets/earth-4k.jpg';
+  hiImage = new Image(); hiImage.src = '/assets/earth-4k.jpg';
   hiImage.decode().then(() => { hiRes = 2; applyHiRes(); }).catch(() => {});
 }
 async function initEarth() {
@@ -410,7 +422,7 @@ async function initEarth() {
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error('Earth shader link failed'); gl.useProgram(program);
     const buffer = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
     const a = gl.getAttribLocation(program, 'position'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
-    const image = new Image(); image.src = 'assets/earth.jpg'; await image.decode();
+    const image = new Image(); image.src = '/assets/earth.jpg'; await image.decode();
     const texture = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, texture); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, image);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     const uniforms = {}; ['resolution', 'center', 'radius', 'orientation'].forEach(k => uniforms[k] = gl.getUniformLocation(program, k));
@@ -616,11 +628,14 @@ if (CFG.newsletter) {
 /* ---------- start ---------- */
 renderFront(); progress(false); new ResizeObserver(draw).observe(stage);
 try {
-  const r = await fetch('data/world.json'); if (!r.ok) throw Error();
+  const r = await fetch('/data/world.json'); if (!r.ok) throw Error();
   world = await r.json(); world.features = world.features.filter(f => f.id !== '010');
   world.features.forEach(() => land.appendChild(makeSvg('path', {fill: '#355349', stroke: '#8fa88d', 'stroke-width': '.5', 'stroke-opacity': '.6'})));
   $('#map-loading').hidden = true;
-  const lead = filtered()[0]; if (lead) rotation = [-lead.lon + 25, Math.max(-40, Math.min(40, -lead.lat * .6)), 0];
+  const lead = filtered()[0];
+  if (lead && homeRegion) {
+    rotation = [-lead.lon, -lead.lat, 0]; zoom = 1.32;
+  } else if (lead) rotation = [-lead.lon + 25, Math.max(-40, Math.min(40, -lead.lat * .6)), 0];
   draw();
 } catch (e) { $('#map-loading').textContent = 'The map could not load. You can still read every story on the left.'; }
 requestAnimationFrame(frame);

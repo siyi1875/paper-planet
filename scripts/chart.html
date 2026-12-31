@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>$title | Paper Planet</title>
+<meta name="description" content="$lead Explore the monthly chart and download the data.">
+<link rel="canonical" href="https://paperplanet.app/markets/$slug/">
+<meta property="og:title" content="$title | Paper Planet">
+<meta property="og:description" content="$lead">
+<meta property="og:url" content="https://paperplanet.app/markets/$slug/">
+<meta name="theme-color" content="#efeee8">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/fonts.css">
+<link rel="stylesheet" href="/section-nav.css">
+<link rel="stylesheet" href="/markets/charts.css">
+<script src="/vendor/d3.min.js" defer></script>
+<script src="/markets/charts.js" defer></script>
+</head>
+<body data-chart="$slug">
+<header class="masthead">$brand
+<nav class="section-nav" aria-label="Sections"><a href="/">World</a><a href="/markets/" aria-current="page">Markets</a></nav>
+</header>
+<main>
+$nav
+<div class="intro">
+  <div><div class="byline">Monthly data through $period</div><h1>$display</h1></div>
+  <p>$lead</p>
+</div>
+<section class="plate" aria-label="$title" hidden>
+  <div class="graph">
+    <div class="tools"><span>$legend</span><div id="range" role="group" aria-label="Chart period"></div></div>
+    <div id="plot"><svg aria-hidden="true"></svg></div>
+    <div class="rail"><button id="play" aria-label="Play timeline">▶</button>
+      <input id="month" type="range" aria-label="Observation month" min="0" step="1">
+      <button id="latest">Latest</button></div>
+  </div>
+  <aside><div id="asof"></div><div id="reading"></div><div id="figures"></div></aside>
+</section>
+<div class="links"><a href="/markets/">← Explore the flow map</a><a href="$slug.csv" download>Download CSV ↓</a></div>
+<details id="observations"><summary>Monthly data <small>$caption</small></summary>
+  <div class="grid" tabindex="0" role="region" aria-label="Monthly observations"><table><thead><tr>$heads</tr></thead><tbody>$table</tbody></table></div>
+</details>
+<article>$notes</article>
+<footer><a href="/markets/methodology/">Map methodology</a><a href="/about/">About Paper Planet</a></footer>
+</main>
+<script id="series" type="application/json">$dataset</script>
+</body>
+</html>

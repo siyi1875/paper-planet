@@ -371,3 +371,9 @@ button:disabled{opacity:.55;cursor:default}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 @media(hover:none){.pin-tip{display:none}}
 @media(max-width:700px){.control-panel{transform:none;justify-content:space-between;padding:5px}}
+.globe-links{display:flex;flex-wrap:wrap;gap:8px 16px;margin:22px 0 10px;font-size:13px}
+.globe-links a{color:var(--deep);text-underline-offset:3px}
+.edition-menu select{font:500 12px 'DM Sans',sans-serif;color:var(--ink);border:1px solid var(--line);background:var(--paper);border-radius:7px;padding:6px;max-width:110px}
+@media(min-width:701px) and (max-width:1220px){.masthead .live-pill .when{display:none}.masthead-right{gap:8px}.masthead .explored small{display:none}}
+@media(min-width:701px) and (max-width:1060px){.masthead .live-pill{display:none}.front-top .mobile-live{display:flex}}
+@media(min-width:701px) and (max-width:810px){.masthead .explored{display:none}}

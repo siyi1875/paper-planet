@@ -1,0 +1,240 @@
+"""Publish standalone chart pages, regional globes and dated replay links."""
+import csv
+import json
+import re
+from datetime import date, datetime, timedelta
+from html import escape as h
+from pathlib import Path
+
+from render_summaries import SITE, edition, insert
+
+ORIGIN = "https://paperplanet.app"
+DATA = SITE / 'markets/data'
+NEWS = SITE / 'data'
+NAMES = {'global-m2':'Global M2', 'm2-vs-bitcoin':'M2 vs Bitcoin', 'gold-etf-flows':'Gold ETF flows'}
+REGIONS = {'europe':'Europe','asia':'Asia','africa':'Africa','north_america':'North America',
+           'south_america':'South America','oceania':'Oceania'}
+GOLD = "https://www.gold.org/goldhub/research/gold-etfs-holdings-and-flows/"
+# Rounded monthly figures (USD billions) from the linked WGC monthly summaries.
+BASE_GOLD = dict(zip([f'2026-{i:02}' for i in range(1,12)], [19,5.3,-12,6.6,-2,-8.9,3,18,10,2.7,-1.6]))
+
+
+def read(path):
+    return json.loads(path.read_bytes()) if path.is_file() else {}
+
+
+def save(path, data):
+    path.write_text(json.dumps(data, allow_nan=False, separators=(',',':'))+'\n',encoding='utf8')
+
+
+def pretty(m):
+    return datetime.strptime(m,'%Y-%m').strftime('%B %Y')
+
+
+def next_month(m):
+    return (date.fromisoformat(m+'-01')+timedelta(days=32)).strftime('%Y/%m')
+
+
+def m2_rows(history):
+    keys = 'us eu cn jp eur cny jpy'.split()
+    dates = sorted(set.intersection(*(set(history.get(k, {})) for k in keys)))
+    rows = []
+    for m in dates:
+        us,eu,cn,jp,eur,cny,jpy = [history[k][m] for k in keys]
+        parts = [us,eu*eur,cn/cny,jp/jpy]
+        rows.append([m,round(sum(parts),6),*[round(v,6) for v in parts]])
+    return rows
+
+
+def flows():
+    saved = read(DATA/'gold.json')
+    data = {**BASE_GOLD,**saved}
+    report = read(DATA/'reports.json').get('gold',{})
+    if report and report['url'].rstrip('/') == GOLD+next_month(report['period']):
+        data[report['period']] = report['values']['netFlow']
+    save(DATA/'gold.json',data)
+    return [[m,v] for m,v in sorted(data.items())]
+
+
+def chart_nav(current=''):
+    links = {'':'Flow map',**NAMES}
+    return '<nav class="chart-nav" aria-label="Market views">'+''.join(
+        f'<a href="/markets/{slug+"/" if slug else ""}"'+
+        (' aria-current="page"' if slug==current else '')+f'>{name}</a>'
+        for slug,name in links.items())+'</nav>'
+
+
+def write_chart(slug, title, lead, labels, rows, notes):
+    path = SITE/'markets'/slug
+    path.mkdir(exist_ok=True)
+    with (path/(slug+'.csv')).open('w', newline='') as stream:
+        csv.writer(stream).writerows([labels,*rows])
+    gold = slug=='gold-etf-flows'
+    compare = slug=='m2-vs-bitcoin'
+    when = rows[-1][0]
+    table = []
+    for m,*values in reversed(rows):
+        cells = [f'<td>{v:,.2f}</td>' for v in values]
+        if gold:
+            cells.append(f'<td><a href="{GOLD+next_month(m)}">Report ↗</a></td>')
+        table.append(f'<tr><th scope="row">{m}</th>{"".join(cells)}</tr>')
+    headings = [x.split(' (')[0] for x in labels] + (['Source'] if gold else [])
+    legend = ('Net flows · USD billions' if gold else 'Change since the first month shown' if compare else 'Money supply · USD trillions')
+    caption = 'USD trillions for M2 and USD per bitcoin' if compare else legend
+    src = (SITE/'markets/index.html').read_text()
+    brand = re.search('<a href="../" class="wordmark".*?</a>',src)[0].replace('href="../"','href="/"')
+    body = (Path(__file__).parent/'chart.html').read_text()
+    from string import Template
+    html = Template(body).substitute(slug=slug,title=title,lead=h(lead),brand=brand,nav=chart_nav(slug),
+          period=pretty(when),legend=legend,caption=caption,notes=notes,
+          dataset=json.dumps(rows,allow_nan=False),heads=''.join(f'<th scope="col">{s}</th>' for s in headings),
+          table=''.join(table),display=title.replace('Global M2 money supply tracker','Global <em>M2</em>').replace(
+          'Global M2 vs Bitcoin','M2 <em>vs</em> Bitcoin').replace('Global gold ETF flows','Gold ETF <em>flows</em>'))
+    (path/'index.html').write_text(html)
+
+
+MONEY = """
+<h2>Which economies are included?</h2>
+<p>Paper Planet combines four monthly M2 series. M2 measures broad money, including deposits that can be converted into cash. National definitions, seasonal adjustments and reporting conventions vary. This total covers four economies and excludes the UK’s M4.</p>
+<p>We multiply euro balances by dollars per euro and divide yuan and yen balances by their respective rates per dollar. We use the last available exchange rate in each month. A stronger dollar can reduce the total even when local money stocks grow.</p>
+<h2>Where do the figures come from?</h2>
+<p>We use <a href="https://fred.stlouisfed.org/series/M2SL">US M2 from FRED</a>,
+<a href="https://data.ecb.europa.eu/data/datasets/BSI/BSI.M.U2.Y.V.M20.X.1.U2.2300.Z01.E">euro area M2 from the ECB</a>,
+People’s Bank of China figures via <a href="https://data.eastmoney.com/cjsj/hbgyl.html">Eastmoney</a> and
+<a href="https://chinadata.live/data/china-m2-money-supply/">ChinaData</a>, and
+<a href="https://www.stat-search.boj.or.jp/ssi/mtshtml/mam1nam2m2mo.html">Bank of Japan monthly averages</a>.
+US and euro area series include seasonal adjustments. Exchange rates come from FRED
+(<a href="https://fred.stlouisfed.org/series/DEXUSEU">EUR</a>,
+<a href="https://fred.stlouisfed.org/series/DEXCHUS">CNY</a>,
+<a href="https://fred.stlouisfed.org/series/DEXJPUS">JPY</a>) with Yahoo Finance as a fallback.</p>
+<p>The latest common month depends on all four releases. Historical data can be revised. The <a href="/markets/">daily map</a> uses approximate local stocks outside the US and daily exchange rates, so its estimates will differ.</p>"""
+
+
+def charts():
+    hist = read(DATA/'history.json')
+    rows = m2_rows(hist)
+    if len(rows)<13:
+        raise ValueError("Insufficient common M2 history. Preserve the last published site.")
+    m,total,*parts = rows[-1]
+    prev = {r[0]:r[1] for r in rows}.get(str(int(m[:4])-1)+m[4:])
+    lead = f'The four economies held an estimated ${total:.2f} trillion in M2 in {pretty(m)}.'
+    if prev:
+        lead += f' That was {abs(total/prev-1):.1%} {"higher" if total>prev else "lower"} than a year earlier.' if total!=prev else ''
+    write_chart('global-m2','Global M2 money supply tracker',lead,
+        ['Month','Total (USD T)','US (USD T)','Euro area (USD T)','China (USD T)','Japan (USD T)'],rows,MONEY)
+    duo = [[d,v,hist['btc'][d]] for d,v,*_ in rows if d in hist.get('btc',{})]
+    if len(duo)<13:
+        raise ValueError('Insufficient matching Bitcoin history.')
+    m,val,price=duo[-1]
+    write_chart('m2-vs-bitcoin','Global M2 vs Bitcoin',
+        f'In {pretty(m)}, four-region M2 totaled ${val:.2f} trillion. Bitcoin ended the month at ${price:,.0f}.',
+        ['Month','M2 (USD T)','Bitcoin (USD)'],duo, """
+        <h2>Do Bitcoin and M2 move together?</h2>
+        <p>Both lines start at zero percent for the selected period. Each subsequent point shows the change from that starting value. Shorten the period to see how a different starting month changes the comparison. A shared direction alone cannot establish a causal link.</p>
+        <p>Bitcoin uses the last available USD observation of each month from <a href="https://fred.stlouisfed.org/series/CBBTCUSD">Coinbase via FRED</a>, with Yahoo Finance as a fallback. M2 is shown by observation month. Those figures become available later, so this chart cannot show what investors knew in real time.</p>"""+MONEY)
+    gold = flows()
+    m,value = gold[-1]
+    lead = (f'Physically backed gold ETFs worldwide recorded ${abs(value):g} billion in net {"inflows" if value>0 else "outflows"} in {pretty(m)}.'
+            if value else f'Global gold ETFs recorded zero net flows in {pretty(m)}.')
+    write_chart('gold-etf-flows','Global gold ETF flows',lead,['Month','Net flow (USD billions)'],gold, """
+        <h2>How can money flow in while assets fall?</h2>
+        <p>Net flows measure investor additions less withdrawals. The value of gold already in a fund also changes with its price. In <a href="https://www.gold.org/goldhub/research/gold-etfs-holdings-and-flows/2026/11">October 2026</a>, global gold ETFs took in $2.7 billion while the value of their assets fell 6%.</p>
+        <h2>How to read the bars</h2>
+        <p>Bars above zero indicate inflows and bars below indicate outflows. Each month links to the <a href="https://www.gold.org/goldhub/data/gold-etfs-holdings-and-flows">World Gold Council</a> report published the following month. Figures use the rounded global totals in the monthly summaries. Missing months are omitted. The latest available figure stays in place until we can verify another report.</p>""")
+    insert(SITE/'markets/index.html','charts',chart_nav())
+    print(f'M2 {rows[0][0]} to {rows[-1][0]} ({len(rows)} months), BTC {len(duo)}, gold {len(gold)}')
+
+
+def collect():
+    """Save a single edition per UTC day, even on a cached news refresh."""
+    current = read(NEWS/'events.json')
+    if current['day']['edition'].startswith('seed'):
+        return
+    history = read(NEWS/'editions.json')
+    key = date.fromisoformat(current['day']['iso']).isoformat()
+    history[key] = current
+    save(NEWS/'editions.json',{d:history[d] for d in sorted(history)[-31:]})
+
+
+def globes():
+    history = read(NEWS/'editions.json')
+    daily = read(NEWS/'events.json')
+    day = daily['day']['iso']
+    links = {k:'/news/'+k.replace('_','-')+'/' for k in REGIONS}
+    dates = sorted((d for d in history if d<day),reverse=True)[:30]
+    def date_label(d):
+        return date.fromisoformat(d).strftime('%d %b %Y')
+    nav = '<nav class="globe-links" aria-label="Regional editions">'+''.join(
+        f'<a href="{links[k]}">{v}</a>' for k,v in REGIONS.items())+'<a href="/archive/">Archive</a><a href="/about/">About &amp; sources</a></nav>'
+    picker = '<label class="edition-menu"><select aria-label="News edition" onchange="location.href=this.value"><option value="/">Latest</option>'+''.join(
+        f'<option value="/archive/{d}/">{date_label(d)}</option>' for d in dates)+'<option value="/archive/">Archive…</option></select></label>'
+    base = SITE/'index.html'
+    insert(base,'regions',nav)
+    insert(base,'dates',picker)
+    html = base.read_text()
+    # Absolute resource paths keep globe images, D3 and deep links on the correct page.
+    html = re.sub(r'((?:src|href)=")(?!https?:|/|#)(?:\./)?',r'\1/',html)
+    region_urls=[]
+    def page(url, data, title, heading, description, attrs):
+        dest = SITE/url.strip('/')
+        dest.mkdir(parents=True,exist_ok=True)
+        content = re.sub(r'<title>.*?</title>',f'<title>{title} | Paper Planet</title>',html)
+        content = re.sub(r'<h1>.*?</h1>',f'<h1>{heading}</h1>',content)
+        content = re.sub(r'(<meta (?:name|property)="(?:description|og:description)" content=")[^"]*',lambda m:m[1]+description,content)
+        content = re.sub(r'(<meta property="og:title" content=")[^"]*',lambda m:m[1]+title,content)
+        content = content.replace('href="'+ORIGIN+'/"','href="'+ORIGIN+url+'"').replace('content="'+ORIGIN+'/"','content="'+ORIGIN+url+'"')
+        content = content.replace('<body>',f'<body {attrs}>').replace('<option value="'+url+'">','<option selected value="'+url+'">')
+        content = re.sub(r'<script type="application/ld\+json">.*?</script>','',content,flags=re.S)
+        target = dest/'index.html'
+        target.write_text(content)
+        insert(target,'edition',edition(data))
+    for k,name in REGIONS.items():
+        items=[e for e in daily['events'] if e.get('continent')==k]
+        if not items:
+            continue
+        region_urls.append(links[k])
+        page(links[k],{**daily,'events':items},f'{name} news today on an interactive map',f'{name} <em>news</em>',
+             f'Explore the latest headlines from {name} on a rotating globe. Select a story to read the original reporting.',f'data-region="{k}"')
+    for d in dates:
+        save(NEWS/(d+'.json'),history[d])
+        page('/archive/'+d+'/',history[d],'World news on '+date_label(d),date_label(d),
+             'Replay the world news map from '+date_label(d)+' and explore the original sources.',f'data-edition="{d}"')
+    archive = '<h1>World news <em>archive</em></h1><p>Revisit the last available edition for each UTC day on the globe. This rolling collection keeps up to 30 past days. Story links lead to the original publishers.</p>'
+    for d in [day]+dates:
+        data = daily if d==day else history[d]
+        url = '/' if d==day else f'/archive/{d}/'
+        title = h(data['events'][0]['title'])
+        archive += f'<section class="card"><a href="{url}"><h2>{date_label(d)} · {"Latest" if d==day else h(data["day"]["updated"])}</h2></a><p>{title}</p></section>'
+    info_page('archive','World news archive','Replay past news editions on an interactive globe.',archive+nav)
+    return region_urls
+
+
+def info_page(slug,title,desc,content):
+    base=(SITE/'markets/methodology/index.html').read_text().replace('../../','/').replace('../style.css','/markets/style.css').replace('href="../"','href="/markets/"')
+    base=re.sub(r'<title>.*?</title>',f'<title>{title} | Paper Planet</title>',base)
+    base=re.sub(r'<meta name="description".*?>',f'<meta name="description" content="{desc}">',base)
+    base=base.replace('/markets/methodology/','/'+slug+'/')
+    base=base.split('<h1>')[0]+content+'</main></body></html>'
+    path=SITE/slug
+    path.mkdir(exist_ok=True)
+    (path/'index.html').write_text(base)
+
+
+def publish():
+    charts()
+    regions = globes()
+    info_page('about','About Paper Planet','Who makes Paper Planet, how we select stories and where the market data comes from.',"""
+    <h1>About Paper Planet</h1><p>Created by <a href="https://x.com/Siyi_Chen1">Siyi Chen</a>, Paper Planet puts the day’s news and market movements on two interactive maps.</p>
+    <section class="card"><h2>Where did the news happen?</h2><p>The <a href="/">world globe</a> draws from the <a href="https://www.gdeltproject.org/">GDELT Project</a>. Every three hours an automated process groups related coverage, balances regions and links to publishers. Headlines and summaries come from those publishers. Locations and tone are assigned by rules and can be wrong. During a failed refresh the previous edition stays up.</p><a href="/archive/">Replay a past edition</a></section>
+    <section class="card"><h2>How did markets move?</h2><p>The <a href="/markets/">flow map</a> matches daily changes in estimated value. Its arrows do not trace trades. The <a href="/markets/global-m2/">monthly M2 tracker</a> uses published money stocks. The <a href="/markets/gold-etf-flows/">gold ETF chart</a> tracks reported flows.</p><a href="/markets/methodology/">Data sources and methods</a></section>
+    <section class="card"><h2>Corrections</h2><p>Please include the date, page and original source when you <a href="https://github.com/siyi1875/paper-planet/issues/new">report an error</a>. Issues are public.</p></section>""")
+    urls=['/','/markets/','/markets/methodology/','/about/','/archive/',*regions]+['/markets/'+k+'/' for k in NAMES]
+    (SITE/'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+
+        ''.join(f'  <url><loc>{ORIGIN+url}</loc></url>\n' for url in urls)+'</urlset>\n')
+
+
+if __name__ == '__main__':
+    import sys
+    collect()
+    if '--collect' not in sys.argv:
+        publish()

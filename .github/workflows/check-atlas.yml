@@ -16,3 +16,26 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python scripts/history.py
       - run: python tests/test_markets.py
+      - name: Build a sample edition with archived and regional pages
+        run: |
+          node --check site/markets/charts.js
+          node --check site/atlas.js
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path('site/data/events.json')
+          data=json.loads(p.read_text())
+          for i,e in enumerate(data['events']):
+              e.update(continent=['asia','europe','oceania','south_america','north_america','africa'][i%6],url='https://example.org/',source='Example')
+          data['day'].update(iso='2026-11-04',edition='test')
+          p.write_text(json.dumps(data))
+          data['day'].update(iso='2026-11-03',edition='past')
+          Path('site/data/editions.json').write_text(json.dumps({'2026-11-03':data}))
+          PY
+          python scripts/render_summaries.py
+          python scripts/atlas_pages.py
+          python tests/check_publication.py
+      - name: Check desktop and mobile globe, market map and timelines
+        run: |
+          pip install playwright
+          python tests/check_browser.py

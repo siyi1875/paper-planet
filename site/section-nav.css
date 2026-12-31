@@ -52,3 +52,9 @@
   .masthead { padding-inline: 10px; gap: 0 5px; }
   .wordmark { font-size: 17px; }
 }
+
+/* Cross-links sit below the map on Markets and above the standalone figures. */
+.chart-nav {display:flex;align-items:center;gap:10px 25px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:16px 0;font-size:13px}
+.chart-nav a {color:var(--muted);font-weight:500;text-decoration:none}
+.chart-nav a:hover,.chart-nav [aria-current] {color:var(--ink);text-decoration:underline;text-underline-offset:5px;text-decoration-color:#799488}
+@media(max-width:580px){.chart-nav{font-size:12px;gap:12px 15px}}
