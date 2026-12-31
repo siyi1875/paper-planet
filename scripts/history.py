@@ -64,7 +64,6 @@ def china():
                 sortColumns='REPORT_DATE',sortTypes=-1,pageSize=100,pageNumber=1,
                 source='WEB',client='WEB')
         rows = r.json()['result']['data']
-        print('Eastmoney fields',list(rows[0]))
         for row in rows:
             if row.get('BASIC_CURRENCY') is not None:
                 out[row['REPORT_DATE'][:7]] = float(row['BASIC_CURRENCY']) / 10000

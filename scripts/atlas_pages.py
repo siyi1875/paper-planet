@@ -117,7 +117,7 @@ def charts():
         raise ValueError("Insufficient common M2 history. Preserve the last published site.")
     m,total,*parts = rows[-1]
     prev = {r[0]:r[1] for r in rows}.get(str(int(m[:4])-1)+m[4:])
-    lead = f'The four economies held an estimated ${total:.2f} trillion in M2 in {pretty(m)}.'
+    lead = f'Combined M2 in the US, euro area, China and Japan reached an estimated ${total:.2f} trillion in {pretty(m)}.'
     if prev:
         lead += f' That was {abs(total/prev-1):.1%} {"higher" if total>prev else "lower"} than a year earlier.' if total!=prev else ''
     write_chart('global-m2','Global M2 money supply tracker',lead,
@@ -160,12 +160,13 @@ def globes():
     history = read(NEWS/'editions.json')
     daily = read(NEWS/'events.json')
     day = daily['day']['iso']
-    links = {k:'/news/'+k.replace('_','-')+'/' for k in REGIONS}
+    links = {k:'/news/'+k.replace('_','-')+'/' for k in REGIONS
+             if any(e.get('continent')==k for e in daily['events'])}
     dates = sorted((d for d in history if d<day),reverse=True)[:30]
     def date_label(d):
         return date.fromisoformat(d).strftime('%d %b %Y')
     nav = '<nav class="globe-links" aria-label="Regional editions">'+''.join(
-        f'<a href="{links[k]}">{v}</a>' for k,v in REGIONS.items())+'<a href="/archive/">Archive</a><a href="/about/">About &amp; sources</a></nav>'
+        f'<a href="{links[k]}">{v}</a>' for k,v in REGIONS.items() if k in links)+'<a href="/archive/">Archive</a><a href="/about/">About &amp; sources</a></nav>'
     picker = '<label class="edition-menu"><select aria-label="News edition" onchange="location.href=this.value"><option value="/">Latest</option>'+''.join(
         f'<option value="/archive/{d}/">{date_label(d)}</option>' for d in dates)+'<option value="/archive/">Archive…</option></select></label>'
     base = SITE/'index.html'
@@ -199,6 +200,7 @@ def globes():
         save(NEWS/(d+'.json'),history[d])
         page('/archive/'+d+'/',history[d],'World news on '+date_label(d),date_label(d),
              'Replay the world news map from '+date_label(d)+' and explore the original sources.',f'data-edition="{d}"')
+    nav = nav.replace('class="globe-links"','style="display:flex;flex-wrap:wrap;gap:12px"')
     archive = '<h1>World news <em>archive</em></h1><p>Revisit the last available edition for each UTC day on the globe. This rolling collection keeps up to 30 past days. Story links lead to the original publishers.</p>'
     for d in [day]+dates:
         data = daily if d==day else history[d]
@@ -214,6 +216,7 @@ def info_page(slug,title,desc,content):
     base=re.sub(r'<title>.*?</title>',f'<title>{title} | Paper Planet</title>',base)
     base=re.sub(r'<meta name="description".*?>',f'<meta name="description" content="{desc}">',base)
     base=base.replace('/markets/methodology/','/'+slug+'/')
+    base=base.replace('<title>About Paper Planet | Paper Planet</title>', '<title>About Paper Planet</title>')
     base=base.split('<h1>')[0]+content+'</main></body></html>'
     path=SITE/slug
     path.mkdir(exist_ok=True)

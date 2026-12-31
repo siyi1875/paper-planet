@@ -29,6 +29,38 @@ jobs:
       - name: Configure Pages
         id: pages
         uses: actions/configure-pages@v5
+
+      - name: Retrieve a pre-launch edition from the news cache
+        if: github.event.before == '9cebed55d65907aff73ea7e7831ace582c3246b0'
+        id: old0
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            site/data/events.json
+            site/markets/data/snapshot.json
+            site/markets/data/reports.json
+          key: pages-editions-v1-52638313233-1
+      - name: Keep the archived headlines separate from today's data
+        if: steps.old0.outputs.cache-hit == 'true'
+        run: |
+          python scripts/atlas_pages.py --collect
+          git restore -- site/data/events.json site/markets/data/snapshot.json site/markets/data/reports.json
+
+      - name: Retrieve a pre-launch edition from the news cache
+        if: github.event.before == '9cebed55d65907aff73ea7e7831ace582c3246b0'
+        id: old1
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            site/data/events.json
+            site/markets/data/snapshot.json
+            site/markets/data/reports.json
+          key: pages-editions-v1-52863498522-1
+      - name: Keep the archived headlines separate from today's data
+        if: steps.old1.outputs.cache-hit == 'true'
+        run: |
+          python scripts/atlas_pages.py --collect
+          git restore -- site/data/events.json site/markets/data/snapshot.json site/markets/data/reports.json
       - name: Restore last published editions
         id: editions
         uses: actions/cache/restore@v4

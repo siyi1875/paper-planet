@@ -1,9 +1,9 @@
 """Cold-cache recovery for generated data on the existing Pages origin."""
+import json
 import os
 from urllib.request import urlopen
 
 from atlas_pages import NEWS, DATA, SITE, save
-import json
 
 if os.environ.get("PAGES_URL","").rstrip("/") == "https://paperplanet.app":
     for file in [NEWS/'editions.json',DATA/'history.json',DATA/'gold.json']:

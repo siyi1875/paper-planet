@@ -82,7 +82,7 @@ topic to favor it, drag the handle to blend topics, or drag labels to reorder th
 Opening a story keeps the reading order stable until the reader returns to the list.
 
 The static frontend is `site/index.html`, `site/atlas.css`, and `site/atlas.js`.
-D3, country geometry, the Earth texture, and fonts are bundled locally; there is no frontend build.
+D3, country geometry, the Earth texture, and fonts are bundled locally; D3 runs directly in the browser. The deployment step writes the additional HTML pages.
 Globe navigation respects reduced motion. On small screens the globe sits between the lead
 and the remaining stories. Selecting a story scrolls to its reading view.
 
@@ -125,3 +125,21 @@ releases about once a day, with an immediate check on a manual workflow run.
 Refresh from a local checkout with `python scripts/refresh_markets.py --force`.
 Use `--data-dir /tmp/paper-planet-market-preview` with a copy of the bundled JSON
 files to try a refresh without changing the checked-in seed files.
+
+## Charts, regional maps and the rolling archive
+
+Run these steps from the repository root with Python 3.12 after installing the existing requirements and refreshing the JSON inputs above. Work in a disposable checkout. Rendering inserts the static HTML summaries into the templates in place. Serve the site at the domain root.
+
+```sh
+python scripts/history.py
+python scripts/render_summaries.py
+python scripts/atlas_pages.py
+python tests/check_publication.py
+python -m http.server --directory site 8000
+```
+
+The scheduled job also calls `python scripts/atlas_pages.py --collect` before refreshing news to preserve the previous UTC day's closing edition. It retains up to 30 prior days. Dated replays roll off, so only the permanent archive index and current regions go in the sitemap. Links in the on-page picker point to the dated replay. The optional browser tests in check-atlas.yml use disposable fixtures on the data-atlas branch.
+
+The M2 charts intersect monthly observation periods for four economies and exchange rates. The comparison also requires a matching Bitcoin quote. Local stocks are in trillions. FRED publishes US M2 in billions, the ECB uses millions, and the China and Japan series use units of 100 million. Exchange rates come from the last reported observation in the final seven days of each month. The flow map remains a separate daily proxy model. The initial gold series uses the World Gold Council's monthly global commentary, January through November 2026. Subsequent releases come from the report refresh.
+
+Failed sources keep cached observations. A cold build can recover the prior JSON from paperplanet.app. Publication checks run before the Pages upload. The last published edition stays online if the historical series cannot be built or the links or CSV checks fail.
