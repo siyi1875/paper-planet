@@ -7,6 +7,8 @@ from datetime import date, datetime, timedelta
 from html import escape as h
 from pathlib import Path
 
+from market_notes import (ECONOMIES, PAGES, bitcoin_notes, global_notes, gold_notes,
+                          pretty, region_links, regional_chart)
 from render_summaries import SITE, edition, insert
 
 ORIGIN = "https://paperplanet.app"
@@ -26,10 +28,6 @@ def read(path):
 
 def save(path, data):
     path.write_text(json.dumps(data, allow_nan=False, separators=(',',':'))+'\n',encoding='utf8')
-
-
-def pretty(m):
-    return datetime.strptime(m,'%Y-%m').strftime('%B %Y')
 
 
 def next_month(m):
@@ -80,7 +78,11 @@ def simple_header():
     return '<header class="masthead">'+wordmark()+section_nav(None)+'</header>'
 
 
-def write_chart(slug, title, lead, labels, rows, notes):
+def asset_version(filename):
+    return hashlib.sha256((SITE/filename).read_bytes()).hexdigest()[:12]
+
+
+def write_chart(slug, title, lead, labels, rows, notes, economy=None):
     path = SITE/'markets'/slug
     path.mkdir(exist_ok=True)
     with (path/(slug+'.csv')).open('w', newline='') as stream:
@@ -97,13 +99,35 @@ def write_chart(slug, title, lead, labels, rows, notes):
     headings = [x.split(' (')[0] for x in labels] + (['Source'] if gold else [])
     legend = ('Net flows · USD billions' if gold else 'Change since the first month shown' if compare else 'Money supply · USD trillions')
     caption = 'USD trillions for M2 and USD per bitcoin' if compare else legend
+    active = slug
+    unit = ''
+    display = {'global-m2':'Global <em>M2</em>', 'm2-vs-bitcoin':'M2 <em>vs</em> Bitcoin',
+               'gold-etf-flows':'Gold ETF <em>flows</em>'}.get(slug)
+    if economy:
+        name, unit, _, _ = ECONOMIES[economy]
+        active = 'global-m2'
+        display = f'{name} <em>M2</em>'
+        legend = f'Money supply · {unit} trillions'
+        caption = f'{unit} trillions · share of four-region M2 (%)'+(' · USD trillions' if unit!='USD' else '')
+        headings = labels
+    url = f'{ORIGIN}/markets/{slug}/'
+    schema = {
+        '@context':'https://schema.org', '@type':'Dataset', 'name':title, 'url':url,
+        'description':lead, 'temporalCoverage':rows[0][0]+'/'+when,
+        'variableMeasured':labels[1:], 'isAccessibleForFree':True,
+        'creator':{'@type':'Organization','name':'Paper Planet','url':ORIGIN+'/'},
+        'distribution':{'@type':'DataDownload','encodingFormat':'text/csv','contentUrl':url+slug+'.csv'}
+    }
     body = (Path(__file__).parent/'chart.html').read_text()
     from string import Template
-    html = Template(body).substitute(slug=slug,title=title,lead=h(lead),brand=wordmark(),nav=section_nav('/markets/'+slug+'/'),
-          period=pretty(when),legend=legend,caption=caption,notes=notes,
-          dataset=json.dumps(rows,allow_nan=False),heads=''.join(f'<th scope="col">{s}</th>' for s in headings),
-          table=''.join(table),display=title.replace('Global M2 money supply tracker','Global <em>M2</em>').replace(
-          'Global M2 vs Bitcoin','M2 <em>vs</em> Bitcoin').replace('Global gold ETF flows','Gold ETF <em>flows</em>'))
+    html = Template(body).substitute(
+        slug=slug,title=h(title),lead=h(lead),brand=wordmark(),nav=section_nav('/markets/'+active+'/'),
+        period=pretty(when),legend=legend,caption=caption,notes=notes,unit=unit,display=display,
+        schema=json.dumps(schema,ensure_ascii=False).replace('<',r'\u003c'),
+        related=region_links(slug) if active=='global-m2' else '',
+        css=asset_version('markets/charts.css'),js=asset_version('markets/charts.js'),
+        dataset=json.dumps(rows,allow_nan=False),heads=''.join(f'<th scope="col">{s}</th>' for s in headings),
+        table=''.join(table))
     (path/'index.html').write_text(html)
 
 
@@ -134,23 +158,27 @@ def charts():
     lead = f'Combined M2 in the US, euro area, China and Japan reached an estimated ${total:.2f} trillion in {pretty(m)}.'
     if prev:
         lead += f' That was {abs(total/prev-1):.1%} {"higher" if total>prev else "lower"} than a year earlier.' if total!=prev else ''
-    write_chart('global-m2','Global M2 money supply tracker',lead,
-        ['Month','Total (USD T)','US (USD T)','Euro area (USD T)','China (USD T)','Japan (USD T)'],rows,MONEY)
+    write_chart('global-m2','Global M2 Money Supply Tracker & Historical Data',lead,
+        ['Month','Total (USD T)','US (USD T)','Euro area (USD T)','China (USD T)','Japan (USD T)'],rows,global_notes(hist,rows)+MONEY)
+    for key,slug in PAGES.items():
+        observations, labels, summary, notes = regional_chart(key,hist,rows)
+        title = f'{ECONOMIES[key][0]} M2 Money Supply Chart & Historical Data'
+        write_chart(slug,title,summary,labels,observations,notes,economy=key)
     duo = [[d,v,hist['btc'][d]] for d,v,*_ in rows if d in hist.get('btc',{})]
     if len(duo)<13:
         raise ValueError('Insufficient matching Bitcoin history.')
     m,val,price=duo[-1]
-    write_chart('m2-vs-bitcoin','Global M2 vs Bitcoin',
-        f'In {pretty(m)}, four-region M2 totaled ${val:.2f} trillion. Bitcoin ended the month at ${price:,.0f}.',
-        ['Month','M2 (USD T)','Bitcoin (USD)'],duo, """
+    write_chart('m2-vs-bitcoin','Global M2 vs Bitcoin Chart & Monthly Data',
+        f'In {pretty(m)}, four-region M2 totaled ${val:.2f} trillion. The last available Bitcoin price that month was ${price:,.0f}.',
+        ['Month','M2 (USD T)','Bitcoin (USD)'],duo, bitcoin_notes(duo)+"""
         <h2>Do Bitcoin and M2 move together?</h2>
         <p>Both lines start at zero percent for the selected period. Each subsequent point shows the change from that starting value. Shorten the period to see how a different starting month changes the comparison. A shared direction alone cannot establish a causal link.</p>
-        <p>Bitcoin uses the last available USD observation of each month from <a href="https://fred.stlouisfed.org/series/CBBTCUSD">Coinbase via FRED</a>, with Yahoo Finance as a fallback. M2 is shown by observation month. Those figures become available later, so this chart cannot show what investors knew in real time.</p>"""+MONEY)
+        <p>Bitcoin uses the last available USD observation of each month from <a href="https://fred.stlouisfed.org/series/CBBTCUSD">Coinbase via FRED</a>, with Yahoo Finance as a fallback. M2 is shown by observation month. Those figures become available later, so this chart cannot show what investors knew in real time.</p>""")
     gold = flows()
     m,value = gold[-1]
     lead = (f'Physically backed gold ETFs worldwide recorded ${abs(value):g} billion in net {"inflows" if value>0 else "outflows"} in {pretty(m)}.'
             if value else f'Global gold ETFs recorded zero net flows in {pretty(m)}.')
-    write_chart('gold-etf-flows','Global gold ETF flows',lead,['Month','Net flow (USD billions)'],gold, """
+    write_chart('gold-etf-flows','Global Gold ETF Flows – Monthly Inflows & Outflows',lead,['Month','Net flow (USD billions)'],gold, gold_notes(gold,GOLD+next_month(m))+"""
         <h2>How can money flow in while assets fall?</h2>
         <p>Net flows measure investor additions less withdrawals. The value of gold already in a fund also changes with its price. In <a href="https://www.gold.org/goldhub/research/gold-etfs-holdings-and-flows/2026/11">October 2026</a>, global gold ETFs took in $2.7 billion while the value of their assets fell 6%.</p>
         <h2>How to read the bars</h2>
@@ -247,9 +275,9 @@ def publish():
     <section class="card"><h2>Where did the news happen?</h2><p>The <a href="/">world globe</a> draws from the <a href="https://www.gdeltproject.org/">GDELT Project</a>. Every three hours an automated process groups related coverage, balances regions and links to publishers. Headlines and summaries come from those publishers. Locations and tone are assigned by rules and can be wrong. During a failed refresh the previous edition stays up.</p><a href="/archive/">Replay a past edition</a></section>
     <section class="card"><h2>How did markets move?</h2><p>The <a href="/markets/">flow map</a> matches daily changes in estimated value. Its arrows do not trace trades. The <a href="/markets/global-m2/">monthly M2 tracker</a> uses published money stocks. The <a href="/markets/gold-etf-flows/">gold ETF chart</a> tracks reported flows.</p><a href="/markets/methodology/">Data sources and methods</a></section>
     <section class="card"><h2>Corrections</h2><p>Please include the date, page and original source when you <a href="https://github.com/siyi1875/paper-planet/issues/new">report an error</a>. Issues are public.</p></section>""")
-    urls=['/','/markets/','/markets/methodology/','/about/','/archive/',*regions]+['/markets/'+k+'/' for k in NAMES]
+    urls=['/','/markets/','/markets/methodology/','/about/','/archive/',*regions]+['/markets/'+k+'/' for k in (*NAMES,*PAGES.values())]
     # Keep existing visitors from pairing a new toolbar with a cached stylesheet.
-    version = hashlib.sha256((SITE/'section-nav.css').read_bytes()).hexdigest()[:12]
+    version = asset_version('section-nav.css')
     for url in urls:
         page = SITE / url.strip('/') / 'index.html'
         html = re.sub(r'section-nav\.css(?:\?v=[a-f0-9]+)?(?=")', f'section-nav.css?v={version}', page.read_text())

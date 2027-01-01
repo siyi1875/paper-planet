@@ -55,3 +55,13 @@ button{padding:7px 9px}summary small{display:block;margin:3px 0}
 }
 @media(max-width:500px){.plate{margin-inline:-2vw}.tools{flex-wrap:wrap}aside{padding:15px}.links,footer{font-size:12px;gap:6px}.byline{font-size:10px}#reading{font-size:29px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.economies{display:flex;gap:8px 24px;flex-wrap:wrap;border-top:1px solid var(--line);padding:15px 0;font-size:14px}
+.economies a{color:var(--muted);text-decoration:none;padding:5px 0}
+.economies a:hover,.economies [aria-current]{color:var(--ink);text-decoration:underline;text-underline-offset:5px}
+.economies [aria-current]{font-weight:600}
+article li{padding:4px 0}
+@media(max-width:540px){
+  .economies{gap:6px 14px;font-size:12px}
+  body[data-unit]:not([data-unit=""]) .part{flex-wrap:wrap;gap:1px 6px}
+}

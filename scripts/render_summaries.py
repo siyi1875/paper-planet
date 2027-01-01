@@ -54,4 +54,6 @@ def moves(data):
 
 if __name__ == "__main__":
     insert(SITE / "index.html", "edition", edition(json.loads((SITE / "data/events.json").read_bytes())))
-    insert(SITE / "markets/index.html", "moves", moves(json.loads((SITE / "markets/data/snapshot.json").read_bytes())))
+    snapshot = moves(json.loads((SITE / "markets/data/snapshot.json").read_bytes()))
+    insert(SITE / "markets/index.html", "moves", snapshot)
+    insert(SITE / "markets/index.html", "latest", snapshot)

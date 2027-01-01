@@ -3,6 +3,8 @@
   const $ = id => document.getElementById(id);
   const rows = JSON.parse($('series').textContent);
   const kind = document.body.dataset.chart, gold = kind === 'gold-etf-flows', compare = kind === 'm2-vs-bitcoin';
+  const unit = document.body.dataset.unit;
+  const annual = new Map(rows.map(row=>[row[0],row[1]]));
   const svg = d3.select('#plot svg'), rail = $('month');
   const mint = '#8cf2c8', amber = '#ffca81', red = '#f3947c', colors = [mint,'#90bff2',amber,'#c8abed'];
   const fmt = m => new Date(m+'-01T12:00:00Z').toLocaleDateString('en-US',{month:'short',year:'numeric',timeZone:'UTC'});
@@ -18,7 +20,13 @@
     const [month,value,second,...rest] = rows[index];
     rail.value = index; rail.setAttribute('aria-valuetext',fmt(month));
     $('asof').textContent = fmt(month);
-    if (gold) {
+    if (unit) {
+      const prior = annual.get((Number(month.slice(0,4))-1)+month.slice(4));
+      $('reading').innerHTML = value.toFixed(2)+'<small>Trillion '+unit+'</small>';
+      $('figures').innerHTML = part('Year over year',prior ? signed((value/prior-1)*100) : '—',mint)
+        + part('Share of total',second.toFixed(2)+'%')
+        + (rest.length ? part('In USD',trillions(rest[0])) : '');
+    } else if (gold) {
       $('reading').innerHTML = (value<0?'−':value>0?'+':'')+'$'+Math.abs(value)+'B<small>Net '+(value<0?'outflow':value>0?'inflow':'flow')+'</small>';
       const window = rows.slice(start,index+1), sum=d3.sum(window,d=>d[1]);
       $('figures').innerHTML = part('Since '+fmt(rows[start][0]),(sum<0?'−':'')+'$'+Math.abs(sum).toFixed(1)+'B')+

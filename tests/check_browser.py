@@ -18,12 +18,17 @@ with sync_playwright() as p:
         errors=[]
         page.on('pageerror',lambda e: errors.append(str(e)))
         page.set_default_timeout(8000)
-        for route in ('/','/news/europe/','/archive/2026-11-03/','/markets/','/markets/global-m2/','/markets/m2-vs-bitcoin/','/markets/gold-etf-flows/'):
+        for route in ('/','/news/europe/','/archive/2026-11-03/','/markets/','/markets/global-m2/','/markets/m2-vs-bitcoin/','/markets/gold-etf-flows/',
+                      '/markets/us-m2/','/markets/euro-area-m2/','/markets/china-m2/','/markets/japan-m2/'):
+
             page.goto(origin+route)
             if route.startswith('/markets/') and route!='/markets/':
                 page.locator('#range button').first.click()
                 page.locator('#month').press('Home')
                 assert page.locator('#reading').inner_text()
+                if page.locator('body').get_attribute('data-unit'):
+                    assert 'Share of total' in page.locator('#figures').inner_text()
+                    assert page.locator('.economies a[aria-current]').get_attribute('href') == route
                 page.locator('#play').click()
                 page.locator('#latest').click()
                 page.locator('summary').click()
