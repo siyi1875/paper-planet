@@ -3,6 +3,7 @@ from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
 from functools import partial
 from threading import Thread
 from playwright.sync_api import sync_playwright
+from mobile_audit import measure_mobile
 
 class Quiet(SimpleHTTPRequestHandler):
     def log_message(self,*args):
@@ -70,5 +71,6 @@ with sync_playwright() as p:
                 failures.append((route,width,metrics))
     assert not failures, failures
     page.close()
+    measure_mobile(browser, origin)
     browser.close()
 server.shutdown()
