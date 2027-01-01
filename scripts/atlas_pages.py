@@ -66,7 +66,7 @@ def section_nav(current):
         active = ' aria-current="page"' if current==url else ''
         text = label
         if label in short:
-            text = f'<span class="long-label">{label}</span><span class="short-label" hidden>{short[label]}</span>'
+            text = f'<span class="long-label">{label}</span><span class="short-label">{short[label]}</span>'
         items.append(f'<a href="{url}" aria-label="{label}"{active}>{text}</a>')
     return '<nav class="section-nav" aria-label="Sections">'+''.join(items)+'</nav>'
 
