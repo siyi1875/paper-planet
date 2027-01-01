@@ -1,5 +1,6 @@
 """Run after building the site. Prevent missing pages or mismatched data from going live."""
 import csv
+from statistics import correlation
 import json
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -44,6 +45,26 @@ for url in urls:
         assert [list(map(str,r)) for r in data]==table
         if path.name=='global-m2':
             assert all(abs(sum(row[2:])-row[1])<.000004 for row in data)
+        if path.name in ('global-m2','m2-vs-bitcoin'):
+            panel = doc.select_one('.research')
+            assert panel and panel.select_one('a[download][href="analysis.csv"]')
+            with (path/'analysis.csv').open() as f:
+                calc = list(csv.reader(f))[1:]
+            assert calc and calc[-1][0] == data[-1][0]
+            if path.name == 'global-m2':
+                for _, net, local, fx, *parts in calc:
+                    assert abs(float(net)-float(local)-float(fx)) < .002
+                    assert abs(float(net)-sum(map(float, parts))) < .01
+            else:
+                rates = [(float(r[1]),float(r[2])) for r in calc]
+                same = sum(x*y > 0 for x,y in rates)
+                assert f'{same} of {len(calc)} months' in panel.get_text()
+                for term in panel.select('dt'):
+                    window = len(rates) if term.text=='Full period' else int(term.text.split()[0])
+                    xs, ys = zip(*rates[-window:])
+                    expected = f'{correlation(xs,ys):+.2f}' if min(xs)!=max(xs) and min(ys)!=max(ys) else 'N/A'
+                    assert term.find_next_sibling('dd').text == expected
+            print('Research:', panel.select_one('.study').get_text(' ',strip=True))
         print(path.name, len(data),data[-1])
 history = json.loads((site/'markets/data/history.json').read_text())
 for i,(slug,key) in enumerate(zip(economies,['us','eu','cn','jp'])):

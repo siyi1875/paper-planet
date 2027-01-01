@@ -83,3 +83,30 @@ article li{padding:4px 0}
   .intro{margin:18px 0}
   #plot{height:234px}
 }
+
+/* Research stays in the document, independent of the chart's selected month. */
+.research{border-top:1px solid var(--line);padding:28px 0 10px}
+.study{display:grid;grid-template-columns:1.3fr 1fr;gap:6vw;margin:14px 0 20px}
+.study h2{font-size:clamp(32px,3.2vw,48px);line-height:1.04;max-width:25ch;margin:0;text-wrap:balance}
+.study p,.research details p{max-width:70ch;line-height:1.6;color:#384e45;text-wrap:pretty}
+.study dl{display:flex;gap:12px 10%;margin:20px 0 0;flex-wrap:wrap}
+.study dt,.study h3{color:var(--muted);font-size:13px;font-weight:600;margin:0}
+.study dd{margin:4px 0 0;font:400 clamp(24px,2.2vw,34px)/1.15 var(--serif);letter-spacing:-.03em}
+.study ul{list-style:none;margin:14px 0 0;padding:0}
+.study li{display:grid;grid-template-columns:1fr auto;gap:5px 12px;font-size:14px;margin-top:12px}
+.study li b{font-weight:600}
+.study li i{grid-column:1/-1;background:#dce1d8;height:6px;border-radius:3px;overflow:hidden}
+.study li i::before{content:"";display:block;background:#38765f;width:var(--width);height:100%}
+.study li i.down::before{background:#b65640}
+.research details{border:0;color:var(--muted);font-size:14px}
+.research summary{padding:12px 0;width:fit-content}
+.research details p{margin:0}
+.research details a{display:inline-block;padding:12px 0}
+@media(max-width:850px){
+  .study{grid-template-columns:1fr;gap:24px;margin-bottom:8px}
+  .study dl{justify-content:space-between;gap:12px 6px}
+  .study dt{font-size:12px}
+  .study dd{font-size:clamp(20px,5.8vw,28px)}
+  .study p{font-size:14px}
+  .research .byline{font-size:10px}
+}

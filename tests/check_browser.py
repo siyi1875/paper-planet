@@ -32,7 +32,13 @@ with sync_playwright() as p:
                     assert page.locator('.economies a[aria-current]').get_attribute('href') == route
                 page.locator('#play').click()
                 page.locator('#latest').click()
-                page.locator('summary').click()
+                if route in ('/markets/global-m2/', '/markets/m2-vs-bitcoin/'):
+                    panel = page.locator('.research')
+                    assert panel.is_visible() and panel.locator('li').count() >= 4
+                    panel.locator('summary').click()
+                    assert panel.locator('a[download]').is_visible()
+                    assert panel.evaluate('s => s.scrollWidth <= s.clientWidth + 1')
+                page.locator('#observations summary').click()
                 assert page.locator('tbody tr').count()>=10
             elif route=='/markets/':
                 page.locator('#seg [data-win="5"]').click()

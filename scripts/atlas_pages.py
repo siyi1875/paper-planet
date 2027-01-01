@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta
 from html import escape as h
 from pathlib import Path
 
+from chart_research import bitcoin_research, m2_research
 from market_notes import (ECONOMIES, PAGES, bitcoin_notes, global_notes, gold_notes,
                           pretty, region_links, regional_chart)
 from render_summaries import SITE, edition, insert
@@ -82,11 +83,15 @@ def asset_version(filename):
     return hashlib.sha256((SITE/filename).read_bytes()).hexdigest()[:12]
 
 
-def write_chart(slug, title, lead, labels, rows, notes, economy=None):
+def write_chart(slug, title, lead, labels, rows, notes, economy=None, research=("", None)):
     path = SITE/'markets'/slug
     path.mkdir(exist_ok=True)
     with (path/(slug+'.csv')).open('w', newline='') as stream:
         csv.writer(stream).writerows([labels,*rows])
+    panel, calculations = research
+    if calculations:
+        with (path/'analysis.csv').open('w', newline='') as stream:
+            csv.writer(stream).writerows(calculations)
     gold = slug=='gold-etf-flows'
     compare = slug=='m2-vs-bitcoin'
     when = rows[-1][0]
@@ -122,7 +127,7 @@ def write_chart(slug, title, lead, labels, rows, notes, economy=None):
     from string import Template
     html = Template(body).substitute(
         slug=slug,title=h(title),lead=h(lead),brand=wordmark(),nav=section_nav('/markets/'+active+'/'),
-        period=pretty(when),legend=legend,caption=caption,notes=notes,unit=unit,display=display,
+        period=pretty(when),legend=legend,caption=caption,research=panel,notes=notes,unit=unit,display=display,
         schema=json.dumps(schema,ensure_ascii=False).replace('<',r'\u003c'),
         related=region_links(slug) if active=='global-m2' else '',
         css=asset_version('markets/charts.css'),js=asset_version('markets/charts.js'),
@@ -159,7 +164,8 @@ def charts():
     if prev:
         lead += f' That was {abs(total/prev-1):.1%} {"higher" if total>prev else "lower"} than a year earlier.' if total!=prev else ''
     write_chart('global-m2','Global M2 Money Supply Tracker & Historical Data',lead,
-        ['Month','Total (USD T)','US (USD T)','Euro area (USD T)','China (USD T)','Japan (USD T)'],rows,global_notes(hist,rows)+MONEY)
+        ['Month','Total (USD T)','US (USD T)','Euro area (USD T)','China (USD T)','Japan (USD T)'],rows,global_notes(hist,rows)+MONEY,
+        research=m2_research(hist,rows))
     for key,slug in PAGES.items():
         observations, labels, summary, notes = regional_chart(key,hist,rows)
         title = f'{ECONOMIES[key][0]} M2 Money Supply Chart & Historical Data'
@@ -171,9 +177,10 @@ def charts():
     write_chart('m2-vs-bitcoin','Global M2 vs Bitcoin Chart & Monthly Data',
         f'In {pretty(m)}, four-region M2 totaled ${val:.2f} trillion. The last available Bitcoin price that month was ${price:,.0f}.',
         ['Month','M2 (USD T)','Bitcoin (USD)'],duo, bitcoin_notes(duo)+"""
-        <h2>Do Bitcoin and M2 move together?</h2>
+        <h2>How do I read the Bitcoin and M2 chart?</h2>
         <p>Both lines start at zero percent for the selected period. Each subsequent point shows the change from that starting value. Shorten the period to see how a different starting month changes the comparison. A shared direction alone cannot establish a causal link.</p>
-        <p>Bitcoin uses the last available USD observation of each month from <a href="https://fred.stlouisfed.org/series/CBBTCUSD">Coinbase via FRED</a>, with Yahoo Finance as a fallback. M2 is shown by observation month. Those figures become available later, so this chart cannot show what investors knew in real time.</p>""")
+        <p>Bitcoin uses the last available USD observation of each month from <a href="https://fred.stlouisfed.org/series/CBBTCUSD">Coinbase via FRED</a>, with Yahoo Finance as a fallback. M2 is shown by observation month. Those figures become available later, so this chart cannot show what investors knew in real time.</p>""",
+        research=bitcoin_research(duo))
     gold = flows()
     m,value = gold[-1]
     lead = (f'Physically backed gold ETFs worldwide recorded ${abs(value):g} billion in net {"inflows" if value>0 else "outflows"} in {pretty(m)}.'
