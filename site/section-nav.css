@@ -30,12 +30,12 @@
 .section-nav a[aria-current="page"] { border-color: #244b3a; color: #193e2e; }
 .section-nav .short-label { display: none; }
 .section-nav a:focus-visible { outline: 2px solid #244b3a; outline-offset: -2px; }
-@media (max-width: 1360px) {
+@media (max-width: 1440px) {
   .masthead { gap: 18px; padding-inline: 20px; }
   .masthead .live-pill .when { display: none; }
   .masthead .masthead-right { gap: 12px; }
 }
-@media (max-width: 1240px) {
+@media (max-width: 1360px) {
   .masthead .live-pill { display: none; }
   .front-top .mobile-live { display: flex; }
   .section-nav { gap: 9px; }
@@ -70,15 +70,15 @@
   .masthead .explored b { font-size: 12px; }
   .masthead .explored svg { width: 23px; height: 23px; }
   .masthead .header-actions button { padding-inline: 2px; }
+  .masthead .action.share { font-size: 0; gap: 0; width: 34px; justify-content: center; }
+  .masthead .live { max-width: 84px; font-size: 11px; gap: 3px; line-height: 1.15; }
+  .masthead .live svg { flex: none; width: 14px; }
 }
 @media (max-width: 470px) {
   .section-nav .long-label { display: none; }
   .section-nav .short-label { display: inline; }
   .wordmark { font-size: 17px; gap: 6px; }
   .brand-period { margin-left: -6px; }
-  .masthead .action.share { font-size: 0; gap: 0; width: 34px; justify-content: center; }
-  .masthead .live { max-width: 84px; font-size: 11px; gap: 3px; line-height: 1.15; }
-  .masthead .live svg { flex: none; width: 14px; }
   .masthead .explored { gap: 4px; }
   .masthead .edition-menu select { max-width: 98px; padding: 4px; font-size: 11px; }
 }

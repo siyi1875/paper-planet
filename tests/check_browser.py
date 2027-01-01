@@ -50,7 +50,7 @@ with sync_playwright() as p:
         page.goto(origin+route)
         page.wait_for_selector('#map-pins button' if route=='/' else '#levels button',state='attached')
         page.evaluate('document.fonts.ready')
-        for width in (320,360,375,390,430,470,471,560,561,700,810,990,991,1101,1241,1361,1440):
+        for width in (320,360,375,390,411,430,470,471,560,561,700,810,990,991,1101,1241,1361,1440,1441):
             page.set_viewport_size({'width':width,'height':850})
             metrics=page.locator('header.masthead').evaluate('''header => ({
                 height: header.offsetHeight,
