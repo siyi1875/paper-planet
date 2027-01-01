@@ -53,12 +53,15 @@ with sync_playwright() as p:
         for width in (320,360,375,390,411,430,470,471,560,561,700,810,990,991,1101,1241,1361,1440,1441):
             page.set_viewport_size({'width':width,'height':850})
             metrics=page.locator('header.masthead').evaluate('''header => ({
+                compact: header.querySelector('.section-nav').innerText.includes('M2 vs BTC'),
+                full: header.querySelector('.section-nav').innerText.includes('M2 vs Bitcoin'),
                 height: header.offsetHeight,
                 width: header.scrollWidth,
                 links: [...header.querySelectorAll('.section-nav a')].filter(a =>
                     a.offsetWidth && a.getBoundingClientRect().right <= innerWidth).length
             })''')
-            if metrics['height']>95 or metrics['width']>width+1 or metrics['links']!=5:
+            if (metrics['height']>95 or metrics['width']>width+1 or metrics['links']!=5
+                    or metrics['compact'] != (width<=470) or metrics['full'] != (width>470)):
                 failures.append((route,width,metrics))
     assert not failures, failures
     page.close()

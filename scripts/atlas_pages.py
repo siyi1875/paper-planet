@@ -1,5 +1,6 @@
 """Publish standalone chart pages, regional globes and dated replay links."""
 import csv
+import hashlib
 import json
 import re
 from datetime import date, datetime, timedelta
@@ -65,7 +66,7 @@ def section_nav(current):
         active = ' aria-current="page"' if current==url else ''
         text = label
         if label in short:
-            text = f'<span class="long-label">{label}</span><span class="short-label">{short[label]}</span>'
+            text = f'<span class="long-label">{label}</span><span class="short-label" hidden>{short[label]}</span>'
         items.append(f'<a href="{url}" aria-label="{label}"{active}>{text}</a>')
     return '<nav class="section-nav" aria-label="Sections">'+''.join(items)+'</nav>'
 
@@ -247,6 +248,12 @@ def publish():
     <section class="card"><h2>How did markets move?</h2><p>The <a href="/markets/">flow map</a> matches daily changes in estimated value. Its arrows do not trace trades. The <a href="/markets/global-m2/">monthly M2 tracker</a> uses published money stocks. The <a href="/markets/gold-etf-flows/">gold ETF chart</a> tracks reported flows.</p><a href="/markets/methodology/">Data sources and methods</a></section>
     <section class="card"><h2>Corrections</h2><p>Please include the date, page and original source when you <a href="https://github.com/siyi1875/paper-planet/issues/new">report an error</a>. Issues are public.</p></section>""")
     urls=['/','/markets/','/markets/methodology/','/about/','/archive/',*regions]+['/markets/'+k+'/' for k in NAMES]
+    # Keep existing visitors from pairing a new toolbar with a cached stylesheet.
+    version = hashlib.sha256((SITE/'section-nav.css').read_bytes()).hexdigest()[:12]
+    for url in urls:
+        page = SITE / url.strip('/') / 'index.html'
+        html = re.sub(r'section-nav\.css(?:\?v=[a-f0-9]+)?(?=")', f'section-nav.css?v={version}', page.read_text())
+        page.write_text(html)
     (SITE/'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+
         ''.join(f'  <url><loc>{ORIGIN+url}</loc></url>\n' for url in urls)+'</urlset>\n')
 
