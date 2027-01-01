@@ -9,9 +9,10 @@
   <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../../fonts.css">
   <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="/section-nav.css">
   <style>
     main { max-width: 43rem; margin: auto; padding: 2rem 1.3rem 4rem; font-size: 1rem; line-height: 1.6; }
-    nav { display: flex; flex-wrap: wrap; gap: 1rem; font-size: .9rem; }
+    main nav { display: flex; flex-wrap: wrap; gap: 1rem; font-size: .9rem; }
     h1 { font: 400 clamp(2.3rem, 6vw, 3.5rem)/1.05 var(--display); margin: 2rem 0 1rem; }
     a { color: var(--accent); text-underline-offset: .18em; }
     p { margin: .8rem 0; }
@@ -19,8 +20,8 @@
   </style>
 </head>
 <body>
+  <!-- toolbar:start --><nav><a href="/">Paper Planet</a> · <a href="/markets/">Markets</a></nav><!-- toolbar:end -->
   <main>
-    <nav aria-label="Sections"><a href="../../">Paper Planet</a><a href="../">Market Currents</a></nav>
     <h1>How we estimate M2 and model market flows</h1>
     <p>The arrows on the <a href="../">Market Currents map</a> show how gains in one market line up with losses in another. A price change can affect the value of every outstanding share, even if only a few shares traded.</p>
     <section class="card">

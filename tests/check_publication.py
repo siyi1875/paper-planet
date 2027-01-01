@@ -10,11 +10,17 @@ from bs4 import BeautifulSoup
 site = Path(__file__).resolve().parents[1] / "site"
 urls = [x.text for x in ET.parse(site/"sitemap.xml").findall(".//{*}loc")]
 assert len(urls) == len(set(urls))
+sections = ['/', '/markets/', '/markets/global-m2/', '/markets/m2-vs-bitcoin/', '/markets/gold-etf-flows/']
 for url in urls:
     path = site / urlsplit(url).path.strip("/")
     doc = BeautifulSoup((path/"index.html").read_text(), "html.parser")
     assert doc.title and len(doc.find_all("h1"))==1, url
     assert doc.select_one('link[rel=canonical]')['href']==url, url
+    tabs = doc.select('header.masthead .section-nav a')
+    assert [a['href'] for a in tabs] == sections, url
+    if urlsplit(url).path in sections:
+        assert [a['href'] for a in tabs if a.get('aria-current')=='page'] == [urlsplit(url).path], url
+    assert not doc.select('.chart-nav'), url
     for elem in doc.select('a[href],script[src],link[href],img[src]'):
         address=urlsplit(urljoin(url,elem.get('href') or elem.get('src')))
         if address.netloc=='paperplanet.app':

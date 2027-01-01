@@ -41,6 +41,26 @@ with sync_playwright() as p:
             print(w,route,errors)
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), route
             assert not errors,errors
+        page.get_by_role('navigation',name='Sections').get_by_role('link',name='Global M2',exact=True).click()
+        assert page.url == origin+'/markets/global-m2/'
         page.close()
+    page=browser.new_page(reduced_motion='reduce')
+    failures=[]
+    for route in ('/','/markets/'):
+        page.goto(origin+route)
+        page.wait_for_selector('#map-pins button' if route=='/' else '#levels button',state='attached')
+        page.evaluate('document.fonts.ready')
+        for width in (320,360,375,390,430,470,471,560,561,700,810,990,991,1101,1241,1361,1440):
+            page.set_viewport_size({'width':width,'height':850})
+            metrics=page.locator('header.masthead').evaluate('''header => ({
+                height: header.offsetHeight,
+                width: header.scrollWidth,
+                links: [...header.querySelectorAll('.section-nav a')].filter(a =>
+                    a.offsetWidth && a.getBoundingClientRect().right <= innerWidth).length
+            })''')
+            if metrics['height']>95 or metrics['width']>width+1 or metrics['links']!=5:
+                failures.append((route,width,metrics))
+    assert not failures, failures
+    page.close()
     browser.close()
 server.shutdown()

@@ -15,14 +15,14 @@
 <body>
   <header class="masthead">
     <a href="../" class="wordmark" aria-label="Paper Planet home"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13"/><ellipse cx="16" cy="16" rx="6" ry="13"/><path d="M3 16h26M6 8h20M6 24h20"/></svg>Paper Planet<span class="brand-period">.</span></a>
-    <nav class="section-nav" aria-label="Sections"><a href="../">World</a><a href="./" aria-current="page">Markets</a></nav>
+    <!-- toolbar:start --><nav class="section-nav" aria-label="Sections"><a href="../">World</a><a href="./" aria-current="page">Markets</a></nav><!-- toolbar:end -->
     <div class="header-actions">
       <button class="live" id="liveBadge" aria-label="Reload published market snapshot" title="Reload published market snapshot">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0 -1 6M20 4v6h-6"/></svg>
         <span id="liveText" role="status">Loading</span>
       </button>
       <button class="about-btn" id="aboutBtn">Methodology</button>
-      <button class="action share" id="shareView" disabled>
+      <button class="action share" id="shareView" aria-label="Share" disabled>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>Share
       </button>
     </div>
@@ -143,7 +143,6 @@
       </section>
     </aside>
 
-    <div style="grid-column:1/-1"><!-- charts:start --><!-- charts:end --></div>
     <section class="market-notes" aria-label="Market detail">
       <div>
         <section class="card">

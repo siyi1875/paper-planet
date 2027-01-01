@@ -56,12 +56,27 @@ def flows():
     return [[m,v] for m,v in sorted(data.items())]
 
 
-def chart_nav(current=''):
-    links = {'':'Flow map',**NAMES}
-    return '<nav class="chart-nav" aria-label="Market views">'+''.join(
-        f'<a href="/markets/{slug+"/" if slug else ""}"'+
-        (' aria-current="page"' if slug==current else '')+f'>{name}</a>'
-        for slug,name in links.items())+'</nav>'
+def section_nav(current):
+    """One set of crawlable links for the globe, map and generated data pages."""
+    links = {'/':'World','/markets/':'Markets',**{f'/markets/{k}/':v for k,v in NAMES.items()}}
+    short = {'M2 vs Bitcoin':'M2 vs BTC','Gold ETF flows':'Gold ETFs'}
+    items = []
+    for url, label in links.items():
+        active = ' aria-current="page"' if current==url else ''
+        text = label
+        if label in short:
+            text = f'<span class="long-label">{label}</span><span class="short-label">{short[label]}</span>'
+        items.append(f'<a href="{url}" aria-label="{label}"{active}>{text}</a>')
+    return '<nav class="section-nav" aria-label="Sections">'+''.join(items)+'</nav>'
+
+
+def wordmark():
+    src = (SITE/'markets/index.html').read_text()
+    return re.search('<a href="../" class="wordmark".*?</a>',src)[0].replace('href="../"','href="/"')
+
+
+def simple_header():
+    return '<header class="masthead">'+wordmark()+section_nav(None)+'</header>'
 
 
 def write_chart(slug, title, lead, labels, rows, notes):
@@ -81,11 +96,9 @@ def write_chart(slug, title, lead, labels, rows, notes):
     headings = [x.split(' (')[0] for x in labels] + (['Source'] if gold else [])
     legend = ('Net flows · USD billions' if gold else 'Change since the first month shown' if compare else 'Money supply · USD trillions')
     caption = 'USD trillions for M2 and USD per bitcoin' if compare else legend
-    src = (SITE/'markets/index.html').read_text()
-    brand = re.search('<a href="../" class="wordmark".*?</a>',src)[0].replace('href="../"','href="/"')
     body = (Path(__file__).parent/'chart.html').read_text()
     from string import Template
-    html = Template(body).substitute(slug=slug,title=title,lead=h(lead),brand=brand,nav=chart_nav(slug),
+    html = Template(body).substitute(slug=slug,title=title,lead=h(lead),brand=wordmark(),nav=section_nav('/markets/'+slug+'/'),
           period=pretty(when),legend=legend,caption=caption,notes=notes,
           dataset=json.dumps(rows,allow_nan=False),heads=''.join(f'<th scope="col">{s}</th>' for s in headings),
           table=''.join(table),display=title.replace('Global M2 money supply tracker','Global <em>M2</em>').replace(
@@ -141,7 +154,6 @@ def charts():
         <p>Net flows measure investor additions less withdrawals. The value of gold already in a fund also changes with its price. In <a href="https://www.gold.org/goldhub/research/gold-etfs-holdings-and-flows/2026/11">October 2026</a>, global gold ETFs took in $2.7 billion while the value of their assets fell 6%.</p>
         <h2>How to read the bars</h2>
         <p>Bars above zero indicate inflows and bars below indicate outflows. Each month links to the <a href="https://www.gold.org/goldhub/data/gold-etfs-holdings-and-flows">World Gold Council</a> report published the following month. Figures use the rounded global totals in the monthly summaries. Missing months are omitted. The latest available figure stays in place until we can verify another report.</p>""")
-    insert(SITE/'markets/index.html','charts',chart_nav())
     print(f'M2 {rows[0][0]} to {rows[-1][0]} ({len(rows)} months), BTC {len(duo)}, gold {len(gold)}')
 
 
@@ -224,6 +236,9 @@ def info_page(slug,title,desc,content):
 
 
 def publish():
+    insert(SITE/'index.html', 'toolbar', section_nav('/'))
+    insert(SITE/'markets/index.html', 'toolbar', section_nav('/markets/'))
+    insert(SITE/'markets/methodology/index.html', 'toolbar', simple_header())
     charts()
     regions = globes()
     info_page('about','About Paper Planet','Who makes Paper Planet, how we select stories and where the market data comes from.',"""
