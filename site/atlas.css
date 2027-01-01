@@ -355,6 +355,9 @@ button:disabled{opacity:.55;cursor:default}
   .front-top .mixbar,.front-top .toolbar{order:3;margin-inline:15px}
   .front-top .mixbar{margin-top:16px}
   .view-switch button,#tour-toggle,.filters button,.search,.search-tools select,#unread,.back-button{min-height:44px}
+  .filters button,#tour-next{min-width:44px}
+  #tour-next{min-height:44px}
+  .tour-open #tour-title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .view-switch button{padding-inline:5px;font-size:12px}
   #tour-toggle{font-size:12px;gap:5px;padding-inline:8px}
   .search input{font-size:16px}

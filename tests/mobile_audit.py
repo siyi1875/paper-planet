@@ -40,6 +40,7 @@ def check_touch(browser,origin):
         '/markets/':'#seg button,#motionToggle,.play,.day-controls button',
         '/markets/global-m2/':'#range button,#play,#month,#latest'
     }
+    issues = []
     for width in (320,390):
         page = browser.new_page(viewport={'width':width,'height':740},is_mobile=True,
                                 device_scale_factor=2,has_touch=True,reduced_motion='reduce')
@@ -68,7 +69,7 @@ def check_touch(browser,origin):
                 [node.id || node.textContent.trim(),node.offsetWidth,node.offsetHeight,
                  Math.round(node.getBoundingClientRect().right)])""")
             print('Tap targets',width,route,sizes,flush=True)
-            assert all(w>=44 and h>=44 and x<=width for _,w,h,x in sizes)
+            issues.extend((width,route,name,w,h,x) for name,w,h,x in sizes if w<44 or h<44 or x>width)
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
             assert not errors, errors
         page.close()
@@ -82,4 +83,5 @@ def check_touch(browser,origin):
     page.locator('#world-map g path[d]').first.wait_for(state='attached',timeout=8000)
     assert page.locator('#map-loading').is_hidden()
     print('Vector globe fallback passed')
+    assert not issues,issues
     page.close()

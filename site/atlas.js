@@ -457,7 +457,7 @@ function draw() {
   const size = Math.min(w * (small ? .36 : .31), h * (small ? .3 : .34)) * zoom;
   const flatImg = $('#flat-earth'); flatImg.hidden = view !== 'map';
   if (view === 'globe') {
-    projection = d3.geoOrthographic().rotate(rotation).translate([w * (small ? .5 : .46), h * (small ? .42 : .47)]).scale(size).clipAngle(90);
+    projection = d3.geoOrthographic().rotate(rotation).translate([w * (small ? .5 : .46), h * .47]).scale(size).clipAngle(90);
     // Only project the vector coastlines when the textured globe is unavailable.
     if (!earthRenderer) {
       const path = d3.geoPath(projection);
@@ -629,7 +629,8 @@ new IntersectionObserver(([entry]) => {
 document.addEventListener('visibilitychange', updateTourVisibility);
 function frame(now) {
   requestAnimationFrame(frame);
-  if (!mapVisible || document.hidden || tour.on || now - last < 33) return; const dt = Math.min(100, now - (last || now)); last = now;
+  if (!mapVisible || document.hidden || tour.on || now - last < 33) return;
+  const dt = Math.min(100, now - (last || now)); last = now;
   const idle = (earthRenderer || world) && !reduced.matches && view === 'globe' && !active && !drag && !linked && !query && document.activeElement !== $('#search') && !$('#about-dialog').open && now > resumeAt && orbitSpeed > 0 && !pins.querySelector('.pin:hover');
   if (!idle) return;
   rotation[0] = (rotation[0] + dt * orbitSpeed / zoom / 1000) % 360; draw();
