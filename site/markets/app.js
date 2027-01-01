@@ -302,7 +302,7 @@
 
   function resize() {
     const { width, height } = wrap.getBoundingClientRect();
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const dpr = Math.min(width <= 606 ? 1.5 : 2, window.devicePixelRatio || 1);
     if (width !== view.w || height !== view.h || dpr !== view.dpr) {
       Object.assign(view, { w: width, h: height, dpr });
       canvas.width = Math.round(width * dpr);
@@ -1128,6 +1128,11 @@
   function frame(now) {
     frameId = null;
     if (!mapVisible || document.hidden) return;
+    // Keep flow speed time-based while limiting mobile canvas work to 30 fps.
+    if (view.w <= 606 && lastFrame !== null && !S.paused && now - lastFrame < 32) {
+      requestFrame();
+      return;
+    }
     const dt = lastFrame === null ? 0 : Math.min(0.05, (now - lastFrame) / 1000);
     elapsed += dt;
     resizeAge = Math.min(RESIZE_SECONDS, resizeAge + dt);

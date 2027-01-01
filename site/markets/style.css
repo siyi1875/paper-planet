@@ -376,3 +376,21 @@ dialog .fine { color: var(--muted); font-size: 12px; }
 @media (prefers-reduced-motion: reduce) {
   .plabel, .pool-row { transition: none; }
 }
+
+@media(max-width:750px){
+  .map-header{height:62px;gap:6px}
+  #motionToggle,.play{width:44px;height:44px;flex:none}
+  #seg button,.day-controls button,#units button{min-height:44px;min-width:44px;padding-inline:4px}
+  .track-row{height:44px}
+  .timeline input[type=range]::-webkit-slider-thumb{height:44px;width:8px}
+  .timeline input[type=range]::-moz-range-thumb{height:44px;width:8px}
+  .day-controls strong{min-width:78px}
+  .map-header h2{font-size:clamp(20px,5.4vw,26px);white-space:normal;line-height:.98}
+  .route-pair,.flow-row{min-height:44px}
+}
+@media(max-width:370px){
+  .timeline{padding-inline:7px;gap:4px}
+  #latestDay{margin-left:0}
+  .day-controls{font-size:12px}
+  .map-header h2{font-size:19px}
+}

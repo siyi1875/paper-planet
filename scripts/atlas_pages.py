@@ -264,6 +264,34 @@ def info_page(slug,title,desc,content):
     (path/'index.html').write_text(base)
 
 
+def publish_fonts():
+    """Compress the bundled faces without dropping glyphs or weights."""
+    from fontTools.ttLib import TTFont
+    css = (SITE/'fonts.css').read_text()
+    for path in sorted((SITE/'fonts').glob('face-*.ttf')):
+        target = path.with_suffix('.woff2')
+        with TTFont(path, recalcTimestamp=False) as font:
+            font.flavor = 'woff2'
+            font.save(target)
+        source = f"url(fonts/{path.name}) format('truetype')"
+        css = css.replace(source, f"url(fonts/{target.name}) format('woff2'), "+source)
+    (SITE/'webfonts.css').write_text(css)
+
+
+def version_assets():
+    # Update templates and generated editions, including dated globe replays.
+    paths = ['webfonts.css','atlas.js','atlas.css','markets/app.js',
+             'markets/style.css','section-nav.css']
+    versions = {Path(name).name:asset_version(name) for name in paths}
+    for page in SITE.rglob('index.html'):
+        html = page.read_text()
+        html = re.sub(r'(?<=[/"])fonts\.css(?=")', 'webfonts.css', html)
+        for name, version in versions.items():
+            html = re.sub(r'(?<=[/"])'+re.escape(name)+r'(?:\?v=[a-f0-9]+)?(?=")',
+                          f'{name}?v={version}',html)
+        page.write_text(html)
+
+
 def publish():
     insert(SITE/'index.html', 'toolbar', section_nav('/'))
     insert(SITE/'markets/index.html', 'toolbar', section_nav('/markets/'))
@@ -276,12 +304,8 @@ def publish():
     <section class="card"><h2>How did markets move?</h2><p>The <a href="/markets/">flow map</a> matches daily changes in estimated value. Its arrows do not trace trades. The <a href="/markets/global-m2/">monthly M2 tracker</a> uses published money stocks. The <a href="/markets/gold-etf-flows/">gold ETF chart</a> tracks reported flows.</p><a href="/markets/methodology/">Data sources and methods</a></section>
     <section class="card"><h2>Corrections</h2><p>Please include the date, page and original source when you <a href="https://github.com/siyi1875/paper-planet/issues/new">report an error</a>. Issues are public.</p></section>""")
     urls=['/','/markets/','/markets/methodology/','/about/','/archive/',*regions]+['/markets/'+k+'/' for k in (*NAMES,*PAGES.values())]
-    # Keep existing visitors from pairing a new toolbar with a cached stylesheet.
-    version = asset_version('section-nav.css')
-    for url in urls:
-        page = SITE / url.strip('/') / 'index.html'
-        html = re.sub(r'section-nav\.css(?:\?v=[a-f0-9]+)?(?=")', f'section-nav.css?v={version}', page.read_text())
-        page.write_text(html)
+    publish_fonts()
+    version_assets()
     (SITE/'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+
         ''.join(f'  <url><loc>{ORIGIN+url}</loc></url>\n' for url in urls)+'</urlset>\n')
 

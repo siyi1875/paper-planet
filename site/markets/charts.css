@@ -65,3 +65,21 @@ article li{padding:4px 0}
   .economies{gap:6px 14px;font-size:12px}
   body[data-unit]:not([data-unit=""]) .part{flex-wrap:wrap;gap:1px 6px}
 }
+
+@media(max-width:850px){
+  .tools{flex-wrap:wrap;gap:6px;font-size:12px}
+  #range{flex:1;min-width:191px;max-width:100%}
+  #range button,#play,#latest{min-width:44px;min-height:44px;font-size:13px}
+  #range button{flex:1;padding-inline:4px}
+  #month{height:44px;margin:0}
+  #plot{touch-action:pan-y pinch-zoom}
+  .links,.economies{padding-block:6px}
+  .links a,.economies a{display:inline-flex;align-items:center;min-height:44px}
+  .economies{gap:0 12px;justify-content:space-between}
+  .rail{gap:6px}
+}
+@media(max-width:365px){
+  .economies{justify-content:flex-start}
+  .intro{margin:18px 0}
+  #plot{height:234px}
+}

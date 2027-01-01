@@ -422,12 +422,12 @@ async function initEarth() {
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error('Earth shader link failed'); gl.useProgram(program);
     const buffer = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
     const a = gl.getAttribLocation(program, 'position'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
-    const image = new Image(); image.src = '/assets/earth.jpg'; await image.decode();
+    const image = $('#flat-earth'); await image.decode();
     const texture = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, texture); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, image);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     const uniforms = {}; ['resolution', 'center', 'radius', 'orientation'].forEach(k => uniforms[k] = gl.getUniformLocation(program, k));
-    earthRenderer = {gl, program, uniforms, canvas, texture}; if (hiRes === 2) applyHiRes(); draw();
-    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); earthRenderer = null; canvas.hidden = true; svg.classList.remove('textured-earth'); draw(); });
+    earthRenderer = {gl, program, uniforms, canvas, texture}; if (hiRes === 2) applyHiRes();
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); earthRenderer = null; canvas.hidden = true; svg.classList.remove('textured-earth'); loadCoastlines(); });
   } catch (error) { canvas.hidden = true; }
 }
 const sphere = makeSvg('path', {fill: '#1c3830', stroke: '#79917d', 'stroke-width': '.7'}), grid = makeSvg('path', {fill: 'none', stroke: '#76927a', 'stroke-opacity': '.19', 'stroke-width': '.6'}), land = makeSvg('g', {});
@@ -436,12 +436,12 @@ svg.append(sphere, grid, land);
 /* Pin size follows coverage: the more outlets, the bigger the badge. */
 const scores = byScore.map(e => e.score), maxS = Math.max(...scores), minS = Math.min(...scores);
 const weightOf = e => maxS > minS ? Math.sqrt((e.score - minS) / (maxS - minS)) : .5;
-const sizeOf = e => { const t = weightOf(e); return Math.round(8 + t * (root.clientWidth <= 700 ? 3 : 5)); };
+const sizeOf = (e, small) => Math.round(8 + weightOf(e) * (small ? 3 : 5));
 const pinNodes = new Map(), labelNodes = new Map();
 events.forEach(e => {
   const b = document.createElement('button');
   b.className = 'pin'; b.dataset.tone = e.tone; b.setAttribute('aria-label', TONES[e.tone] + ': ' + e.title + ' — ' + e.place);
-  b.style.setProperty('--d', sizeOf(e) + 'px'); b.style.setProperty('--fl', (1.95 - weightOf(e) * .35).toFixed(2)); b.style.setProperty('--gl', (1.4 + weightOf(e) * .1).toFixed(2)); b.style.setProperty('--tw', (-Math.random() * 7.5).toFixed(2) + 's');
+  b.style.setProperty('--d', sizeOf(e, root.clientWidth <= 700) + 'px'); b.style.setProperty('--fl', (1.95 - weightOf(e) * .35).toFixed(2)); b.style.setProperty('--gl', (1.4 + weightOf(e) * .1).toFixed(2)); b.style.setProperty('--tw', (-Math.random() * 7.5).toFixed(2) + 's');
   b.innerHTML = '<span class="ping"></span><span class="dot"></span>' + fig(e, 28) + '<span class="pin-tip">' + kicker(e) + '<strong>' + esc(e.title) + '</strong></span>';
   b.onclick = ev => { ev.stopPropagation(); openStory(e.id); };
   b.onmouseenter = b.onfocus = () => linkStory(e.id, false);
@@ -451,7 +451,7 @@ events.forEach(e => {
 });
 const graticule = d3.geoGraticule10();
 function draw() {
-  if (!world) return;
+  if (!earthRenderer && !world) return;
   const w = stage.clientWidth, h = stage.clientHeight, small = root.clientWidth <= 700;
   svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
   const size = Math.min(w * (small ? .36 : .31), h * (small ? .3 : .34)) * zoom;
@@ -483,19 +483,19 @@ function draw() {
 function drawPins() {
   if (!projection) return;
   const visible = new Set(frontList.map(e => e.id)), centre = [-rotation[0], -rotation[1]];
-  const placed = [], width = stage.clientWidth, height = stage.clientHeight, weights = blendWeights();
+  const placed = [], width = stage.clientWidth, height = stage.clientHeight, small = root.clientWidth <= 700, weights = blendWeights();
   events.forEach(e => {
     const b = pinNodes.get(e.id), l = labelNodes.get(e.id);
     const d = view === 'map' ? 0 : d3.geoDistance([e.lon, e.lat], centre);
     const [x, y] = projection([e.lon, e.lat]);
-    const on = (visible.has(e.id) || e.id === active?.id) && (view === 'map' ? x > -8 && x < stage.clientWidth + 8 && y > -8 && y < stage.clientHeight + 8 : d < Math.PI / 2 - .04);
+    const on = (visible.has(e.id) || e.id === active?.id) && (view === 'map' ? x > -8 && x < width + 8 && y > -8 && y < height + 8 : d < Math.PI / 2 - .04);
     b.hidden = !on; l.hidden = true;
     b.classList.toggle('is-active', e.id === active?.id);
     b.classList.toggle('is-seen', seen.has(e.id)); b.querySelector('.fig').classList.toggle('is-seen', seen.has(e.id));
     b.classList.toggle('dim', !!active && e.id !== active.id);
     const bal = !Object.keys(weights).length, w = 1 + 3 * (weights[e.topic] || 0); b.classList.toggle('off-focus', !bal && w < 1.3 && e.id !== active?.id); b.style.setProperty('--mixop', bal || w >= 1.3 ? 1 : .42);
     if (!on) return;
-    placed.push({e, b, l, x, y, ox: x, oy: y, r: sizeOf(e) / 2 + 2, edge: d});
+    placed.push({e, b, l, x, y, ox: x, oy: y, r: sizeOf(e, small) / 2 + 2, edge: d});
   });
   // Declutter: nudge overlapping badges apart, never more than 30px from their true place.
   for (let it = 0; it < 6; it++) for (let i = 0; i < placed.length; i++) for (let j = i + 1; j < placed.length; j++) {
@@ -525,7 +525,7 @@ function drawPins() {
 }
 
 function flyTo(e, z) {
-  if (!world) return;
+  if (!earthRenderer && !world) return;
   cancelAnimationFrame(animation);
   if (view === 'map') {
     const f0 = {...flat}, z1m = z ? Math.max(flat.z, 2.4) : flat.z, t0 = performance.now(), durM = reduced.matches ? 0 : 800;
@@ -542,6 +542,7 @@ function zoomTo(z) { if (reduced.matches) { zoom = z; draw(); return; } const z0
 $$('[data-view]').forEach(b => b.onclick = () => { tour.stop(true); view = b.dataset.view; root.classList.toggle('world-map-mode', view === 'map'); cancelAnimationFrame(animation); $$('[data-view]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); $$('#map-hints span').forEach((h, i) => { if (HINTS[view][i]) h.lastChild.textContent = HINTS[view][i]; }); draw(); });
 function zoomFlat(f, px, py) {
   const w = stage.clientWidth, h = stage.clientHeight, R = Math.PI / 180; px ??= w / 2; py ??= h / 2;
+  if (!projection) return;
   const at = projection.invert([px, py]); flat.z = Math.max(1, Math.min(6, flat.z * f));
   const k = flat.k0 * flat.z; flat.lon = at[0] - (px - w / 2) / (k * R); flat.lat = at[1] + (py - h / 2) / (k * R); draw();
 }
@@ -551,8 +552,20 @@ $('#zoom-out').onclick = () => { tour.stop(true); resumeAt = performance.now() +
 $('#reset-map').onclick = () => { tour.stop(true); cancelAnimationFrame(animation); if (view === 'map') { flat.z = 1; flat.lon = 0; flat.lat = 0; } else { rotation = [-16, -18, 0]; zoom = 1; } draw(); };
 $('#orbit-speed').oninput = e => { orbitSpeed = Number(e.target.value); $('#speed-value').textContent = orbitSpeed.toFixed(1) + '° / s'; };
 let drag = null;
-stage.addEventListener('pointerdown', e => { if (e.target.closest('button') || drag) return; tour.stop(true); cancelAnimationFrame(animation); drag = {id: e.pointerId, x: e.clientX, y: e.clientY, r: [...rotation], f: {...flat}}; stage.setPointerCapture(e.pointerId); });
-stage.addEventListener('pointermove', e => { if (!drag || e.pointerId !== drag.id) return; if (view === 'map') { const k = flat.k0 * flat.z * Math.PI / 180; flat.lon = drag.f.lon - (e.clientX - drag.x) / k; flat.lat = drag.f.lat + (e.clientY - drag.y) / k; draw(); return; } rotation = [drag.r[0] + (e.clientX - drag.x) * .28 / zoom, Math.max(-80, Math.min(80, drag.r[1] - (e.clientY - drag.y) * .28 / zoom)), 0]; draw(); });
+stage.addEventListener('pointerdown', e => { if (e.target.closest('button') || drag) return;
+  const pending = e.pointerType === 'touch' && root.clientWidth <= 700 && view === 'globe';
+  if (!pending) { tour.stop(true); cancelAnimationFrame(animation); }
+  drag = {pending, id: e.pointerId, x: e.clientX, y: e.clientY, r: [...rotation], f: {...flat}}; stage.setPointerCapture(e.pointerId); });
+stage.addEventListener('pointermove', e => { if (!drag || e.pointerId !== drag.id) return;
+  if (drag.pending) {
+    const dx = Math.abs(e.clientX - drag.x);
+    if (dx < 5 || dx < Math.abs(e.clientY - drag.y)) return;
+    drag.pending = false;
+    drag.r = [...rotation];
+    tour.stop(true);
+    cancelAnimationFrame(animation);
+  }
+  if (view === 'map') { const k = flat.k0 * flat.z * Math.PI / 180; flat.lon = drag.f.lon - (e.clientX - drag.x) / k; flat.lat = drag.f.lat + (e.clientY - drag.y) / k; draw(); return; } rotation = [drag.r[0] + (e.clientX - drag.x) * .28 / zoom, Math.max(-80, Math.min(80, drag.r[1] - (e.clientY - drag.y) * .28 / zoom)), 0]; draw(); });
 const end = e => { if (drag?.id === e.pointerId) { drag = null; resumeAt = performance.now() + 2000; } };
 stage.addEventListener('pointerup', end); stage.addEventListener('pointercancel', end);
 stage.addEventListener('wheel', e => { if (root.clientWidth < 701) return; e.preventDefault(); tour.stop(true); cancelAnimationFrame(animation); resumeAt = performance.now() + 2000; if (view === 'map') { tour.stop(true); cancelAnimationFrame(animation); const b = stage.getBoundingClientRect(); return zoomFlat(Math.exp(-e.deltaY * .0015), e.clientX - b.left, e.clientY - b.top); } zoom = Math.max(.7, Math.min(ZMAX, zoom * Math.exp(-e.deltaY * .0015))); draw(); }, {passive: false});
@@ -563,7 +576,7 @@ const tour = {
   on: false, current: null, queue: [], i: 0, timer: null, bar: null, userStopped: false,
   rebuild() { const list = filtered(); const unread = list.filter(e => !seen.has(e.id)); this.queue = (unread.length >= 3 ? unread : list).slice(0, 8); },
   start() {
-    if (!world || active) return;
+    if ((!earthRenderer && !world) || active) return;
     this.rebuild(); if (!this.queue.length) return;
     this.on = true; this.i = 0; this.userStopped = false;
     $('#tour-toggle').setAttribute('aria-pressed', 'true'); $('#tour-label').textContent = 'Pause tour';
@@ -579,11 +592,12 @@ const tour = {
     $('#tour-open').dataset.id = e.id;
     flyTo(e);
     this.bar?.cancel(); this.bar = $('#tour-bar').animate([{width: '0%'}, {width: '100%'}], {duration: DWELL, easing: 'linear'});
-    this.timer = setTimeout(() => this.next(), DWELL);
+    if (mapVisible && !document.hidden) this.timer = setTimeout(() => this.next(), DWELL);
+    else this.hold();
   },
   next() { this.i++; this.show(); },
   hold() { clearTimeout(this.timer); this.bar?.pause(); },
-  release() { if (!this.on) return; const left = this.bar ? DWELL - (this.bar.currentTime || 0) : DWELL; this.bar?.play(); clearTimeout(this.timer); this.timer = setTimeout(() => this.next(), Math.max(800, left)); },
+  release() { if (!this.on || !mapVisible || document.hidden) return; const left = this.bar ? DWELL - (this.bar.currentTime || 0) : DWELL; this.bar?.play(); clearTimeout(this.timer); this.timer = setTimeout(() => this.next(), Math.max(800, left)); },
   stop(byUser) {
     if (byUser) this.userStopped = true;
     if (!this.on) return;
@@ -602,11 +616,21 @@ $('#tour-card').addEventListener('pointerenter', () => tour.hold()); $('#tour-ca
 
 /* ---------- ambient orbit when nothing else is happening ---------- */
 let mapVisible = true, last = 0;
-new IntersectionObserver(en => { mapVisible = en[0].isIntersecting; }, {threshold: .1}).observe(stage);
+function updateTourVisibility() {
+  if (!tour.on) return;
+  const card = $('#tour-card');
+  if (!mapVisible || document.hidden) tour.hold();
+  else if (!card.matches(':focus-within') && !card.matches(':hover')) tour.release();
+}
+new IntersectionObserver(([entry]) => {
+  mapVisible = entry.isIntersecting;
+  updateTourVisibility();
+}).observe(stage);
+document.addEventListener('visibilitychange', updateTourVisibility);
 function frame(now) {
   requestAnimationFrame(frame);
-  if (now - last < 33) return; const dt = Math.min(100, now - (last || now)); last = now;
-  const idle = world && !reduced.matches && !document.hidden && mapVisible && view === 'globe' && !active && !drag && !tour.on && !linked && !query && document.activeElement !== $('#search') && !$('#about-dialog').open && now > resumeAt && orbitSpeed > 0 && !pins.querySelector('.pin:hover');
+  if (!mapVisible || document.hidden || tour.on || now - last < 33) return; const dt = Math.min(100, now - (last || now)); last = now;
+  const idle = (earthRenderer || world) && !reduced.matches && view === 'globe' && !active && !drag && !linked && !query && document.activeElement !== $('#search') && !$('#about-dialog').open && now > resumeAt && orbitSpeed > 0 && !pins.querySelector('.pin:hover');
   if (!idle) return;
   rotation[0] = (rotation[0] + dt * orbitSpeed / zoom / 1000) % 360; draw();
 }
@@ -627,19 +651,35 @@ if (CFG.newsletter) {
 
 /* ---------- start ---------- */
 renderFront(); progress(false); new ResizeObserver(draw).observe(stage);
-try {
-  const r = await fetch('/data/world.json'); if (!r.ok) throw Error();
-  world = await r.json(); world.features = world.features.filter(f => f.id !== '010');
-  world.features.forEach(() => land.appendChild(makeSvg('path', {fill: '#355349', stroke: '#8fa88d', 'stroke-width': '.5', 'stroke-opacity': '.6'})));
+// WebGL uses the Earth image directly. Only fetch and project vector geography
+// if WebGL is unavailable, the texture fails, or we lose the graphics context.
+async function loadCoastlines() {
+  const loading = $('#map-loading');
+  loading.hidden = false;
+  try {
+    const r = await fetch('/data/world.json');
+    if (!r.ok) throw Error();
+    const data = await r.json();
+    world = {features: data.features.filter(f => f.id !== '010')};
+    world.features.forEach(() => land.appendChild(makeSvg('path', {fill: '#355349', stroke: '#8fa88d', 'stroke-width': '.5', 'stroke-opacity': '.6'})));
+    loading.hidden = true;
+    draw();
+  } catch {
+    loading.textContent = 'The map could not load. You can still read the stories.';
+  }
+}
+const lead = filtered()[0];
+if (lead && homeRegion) {
+  rotation = [-lead.lon, -lead.lat, 0]; zoom = 1.32;
+} else if (lead) rotation = [-lead.lon + 25, Math.max(-40, Math.min(40, -lead.lat * .6)), 0];
+await initEarth();
+if (earthRenderer) {
   $('#map-loading').hidden = true;
-  const lead = filtered()[0];
-  if (lead && homeRegion) {
-    rotation = [-lead.lon, -lead.lat, 0]; zoom = 1.32;
-  } else if (lead) rotation = [-lead.lon + 25, Math.max(-40, Math.min(40, -lead.lat * .6)), 0];
   draw();
-} catch (e) { $('#map-loading').textContent = 'The map could not load. You can still read every story on the left.'; }
+} else {
+  await loadCoastlines();
+}
 requestAnimationFrame(frame);
-initEarth();
 // A shared link (#s-<story id>) opens that story; editions roll every 3 hours, so it may be gone.
 const linked0 = (location.hash.match(/^#s-(.+)$/) || [])[1];
 if (linked0) { let id; try { id = decodeURIComponent(linked0); } catch {} const hit = events.find(e => e.id === id); if (hit) { tour.userStopped = true; openStory(hit.id, false); } else { toast('That story has rolled off the globe. Here is the world right now.'); try { history.replaceState(null, '', location.pathname); } catch (e) {} } }
