@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta
 from html import escape as h
 from pathlib import Path
 
+from country_editions import countries
 from chart_research import bitcoin_research, m2_research
 from market_notes import (ECONOMIES, PAGES, bitcoin_notes, global_notes, gold_notes,
                           pretty, region_links, regional_chart)
@@ -215,6 +216,10 @@ def globes():
         return date.fromisoformat(d).strftime('%d %b %Y')
     nav = '<nav class="globe-links" aria-label="Regional editions">'+''.join(
         f'<a href="{links[k]}">{v}</a>' for k,v in REGIONS.items() if k in links)+'<a href="/archive/">Archive</a><a href="/about/">About &amp; sources</a></nav>'
+    editions = list(countries(daily, history))
+    if editions:
+        nav += '<details class="country-links"><summary>News by country</summary><nav class="globe-links" aria-label="Country editions">'+''.join(
+            f'<a href="/news/{slug}/">{name}</a>' for name, slug, _ in editions)+'</nav></details>'
     picker = '<label class="edition-menu"><select aria-label="News edition" onchange="location.href=this.value"><option value="/">Latest</option>'+''.join(
         f'<option value="/archive/{d}/">{date_label(d)}</option>' for d in dates)+'<option value="/archive/">Archive…</option></select></label>'
     base = SITE/'index.html'
@@ -237,6 +242,26 @@ def globes():
         target = dest/'index.html'
         target.write_text(content)
         insert(target,'edition',edition(data))
+        return target
+    for name, slug, data in editions:
+        url = '/news/'+slug+'/'
+        region_urls.append(url)
+        events = data['events']
+        start, end = [date_label(e['editionDate']) for e in (events[-1], events[0])]
+        sources = len({e['source'] for e in events if e.get('source')})
+        counts = f'{len(events)} headlines · {sources} '+('source' if sources == 1 else 'sources')
+        title = f'{name} news map – Recent headlines by location'
+        target = page(url, data, title, f'{name} <em>news</em>',
+                      f'Explore {len(events)} recent headlines on an interactive map of {name} news. Browse by edition date and read the original coverage.',
+                      f'data-country="{slug}"')
+        content = target.read_text()
+        intro = (f'<p class="country-period">{counts} · <span>{start} – {end}</span></p>')
+        content = content.replace('</h1>', '</h1>'+intro, 1)
+        content = content.replace('<option value="/">Latest</option>', '<option selected value="'+url+'">Recent</option><option value="/">World today</option>')
+        payload = json.dumps(data,ensure_ascii=False,allow_nan=False,separators=(',',':')).replace('<',r'\u003c')
+        content = content.replace('</body>',f'<script id="country-data" type="application/json">{payload}</script></body>')
+        target.write_text(content)
+        print('Country edition',url,counts,start,end)
     for k,name in REGIONS.items():
         items=[e for e in daily['events'] if e.get('continent')==k]
         if not items:

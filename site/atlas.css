@@ -394,3 +394,16 @@ button:disabled{opacity:.55;cursor:default}
 @media(min-width:701px) and (max-width:1220px){.masthead .live-pill .when{display:none}.masthead-right{gap:8px}.masthead .explored small{display:none}}
 @media(min-width:701px) and (max-width:1060px){.masthead .live-pill{display:none}.front-top .mobile-live{display:flex}}
 @media(min-width:701px) and (max-width:810px){.masthead .explored{display:none}}
+
+/* Country editions share the globe and use the existing region picker. */
+.country-links{font-size:13px;color:var(--deep)}
+.country-links summary{cursor:pointer;padding-block:12px;font-weight:600}
+.country-links .globe-links{margin:0;gap:0 16px}
+.country-links a{display:inline-flex;align-items:center;min-height:44px}
+.country-period,.issue-date{display:block;font-size:12px;font-weight:500;color:var(--muted);line-height:1.5;margin:6px 0 14px}
+.issue-date{font-size:11px;margin:4px 0}
+body[data-country] h1{margin-bottom:4px;text-wrap:balance}
+@media(max-width:700px){
+  .front-top .country-period{order:1;padding-inline:15px;font-size:11px;margin:0 0 10px}
+  .country-period span{white-space:nowrap}
+}

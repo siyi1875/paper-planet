@@ -33,11 +33,14 @@ def edition(data):
         except ValueError:
             continue
         place = escape(event.get("country") or event.get("place") or "World")
+        if event.get('editionDate'):
+            place = escape(event['editionDate'])+' · '+escape(event['place'])
         title = escape(event["title"])
         source = escape(event.get("source") or parsed.hostname)
         items.append(f'<li>{place} · <a href="{escape(url)}">{title}</a> ({source})</li>')
     stamp = escape(day["iso"] + " · " + day["updated"])
-    return f'<section class="atlas-guide"><h2>World headlines</h2><p>{stamp}</p><ol>{"".join(items)}</ol></section>' if items else ""
+    heading = 'Recent headlines by edition date' if data['day']['edition'].startswith('country-') else 'World headlines'
+    return f'<section class="atlas-guide"><h2>{heading}</h2><p>{stamp}</p><ol>{"".join(items)}</ol></section>' if items else ""
 
 
 def moves(data):

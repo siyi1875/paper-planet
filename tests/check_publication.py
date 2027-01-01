@@ -31,6 +31,13 @@ for url in urls:
             if target.is_dir():
                 target=target/'index.html'
             assert target.is_file(), (url, address.path)
+    if doc.body.get('data-country'):
+        stories = json.loads(doc.select_one('#country-data').string)['events']
+        assert 3 <= len(stories) <= 30
+        assert len({e['id'] for e in stories}) == len(stories)
+        assert len({e['editionDate'] for e in stories}) > 1
+        assert len(doc.select('#story-list li a')) == len(stories)
+        assert doc.body['data-country'] == path.name
     if doc.select_one('#series'):
         data=json.loads(doc.select_one('#series').string)
         charts[path.name] = data

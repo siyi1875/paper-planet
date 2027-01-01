@@ -51,11 +51,18 @@ const kicker = (e, g) => '<span class="kicker" data-tone="'+esc(e.tone)+'">'+(g?
 
 /* ---------- data ---------- */
 const archive = document.body.dataset.edition, homeRegion = document.body.dataset.region || '';
+const country = document.body.dataset.country;
+const countryLinks = $$('.country-links a');
+const editionDate = d => new Date(d+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
 let data;
 try {
-  const r = await fetch(archive ? '/data/'+archive+'.json' : '/data/events.json', {cache: 'no-cache'});
-  if (!r.ok) throw Error();
-  data = await r.json();
+  if (country) {
+    data = JSON.parse(document.getElementById('country-data').textContent);
+  } else {
+    const r = await fetch(archive ? '/data/'+archive+'.json' : '/data/events.json', {cache: 'no-cache'});
+    if (!r.ok) throw Error();
+    data = await r.json();
+  }
   if (!data.events?.length || !data.day) throw Error();
 } catch {
   $('#live-text').textContent = 'Edition unavailable';
@@ -67,6 +74,7 @@ try {
 }
 const continentOf = e => e.continent || (e.lat < -10 && e.lon > 110 ? 'oceania' : e.lon < -30 ? (e.lat > 12 ? 'north_america' : 'south_america') : e.lon > 60 || (e.lat > 12 && e.lon > 34) ? 'asia' : e.lat > 36 ? 'europe' : 'africa');
 const events = data.events.map((e, i) => ({...e, topic: e.topic || TOPIC_OF_ICON[e.icon] || 'world', continent: continentOf(e), score: e.score ?? ({heavy: 3, normal: 2, light: 1}[e.weight] || 2) * 100 - i}));
+const regionPicker = $('#region');
 const byScore = [...events].sort((a, b) => b.score - a.score);
 // Rank on a log scale so a slider can lift a smaller story past a bigger one without erasing size entirely.
 const logMax = Math.log(1 + Math.max(...events.map(e => e.score), 1));
@@ -88,9 +96,17 @@ const balanced = () => Object.keys(blendWeights()).length === 0;
 const mixWeight = e => 1 + 3 * (blendWeights()[e.topic] || 0);
 let region = homeRegion, unread = false;
 for (const [key, label] of Object.entries(REGIONS)) {
-  if (events.some(e => e.continent === key)) $('#region').add(new Option(label, key));
+  if (country ? $('.globe-links a[href="/news/'+key.replace('_','-')+'/"]') : events.some(e => e.continent === key))
+    regionPicker.add(new Option(label, key));
 }
-$('#region').value = region;
+if (!archive && countryLinks.length) {
+  regionPicker.setAttribute('aria-label', 'Region or country edition');
+  const group = document.createElement('optgroup');
+  group.label = 'Recent news by country';
+  for (const link of countryLinks) group.append(new Option(link.textContent, link.pathname));
+  regionPicker.append(group);
+}
+regionPicker.value = country ? location.pathname : region;
 let seen = new Set(), active = null, filter = 'all', query = '', view = 'globe', rotation = [-16, -18, 0], zoom = 1, projection, world, animation;
 const ZMAX = 6;
 const flat = {z: 1, lon: 0, lat: 0, k0: 1};
@@ -101,6 +117,11 @@ try { seen = new Set(JSON.parse(localStorage.getItem(storageKey) || '[]').filter
 /* ---------- live edition line ---------- */
 function liveLine() {
   const pill = $('#live-pill');
+  if (country) {
+    pill.classList.remove('is-live');
+    $('#live-text').textContent = $('#mobile-live').textContent = 'Recent editions';
+    return;
+  }
   if (archive) {
     $('#live-text').textContent='Archive · '+archive+' · '+data.day.updated;
     $('#mobile-live').textContent=$('#live-text').textContent;
@@ -138,7 +159,7 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.ad
 const matches = e => (!region || e.continent === region) && (!unread || !seen.has(e.id)) &&
   (!query || [e.title, e.place, e.country, e.source, REGIONS[e.continent], TOPICS[e.topic]].join(' ').toLowerCase().includes(query));
 const filtered = () => byScore.filter(e => matches(e) && (filter === 'all' || e.tone === filter))
-  .sort((a, b) => mixed(b) - mixed(a));
+  .sort((a, b) => country && balanced() ? b.editionDate.localeCompare(a.editionDate) || b.score-a.score : mixed(b) - mixed(a));
 let frontList = [], readingList = [], previousFocus = null;
 function leadNumber(e) {
   const custom = (e.stats || []).find(s => !/news sources|mentions tracked/i.test(s.l));
@@ -169,12 +190,12 @@ function renderFront() {
   const lead = list[0], top = balanced() ? [] : list.slice(1, 5), others = list.filter(e => e !== lead && !top.includes(e));
   frontIds = new Set(list.slice(0, 5).map(e => e.id));
   const reports = lead.reports > 1 ? ' · ' + lead.reports + ' reports' : '';
-  $('#lead').innerHTML = '<button class="lead story-link' + seenCls(lead) + '" data-id="' + esc(lead.id) + '" data-tone="' + esc(lead.tone) + '">' + kicker(lead) + '<h2>' + esc(lead.title) + '</h2><p>' + esc(lead.what) + '</p>' + (lead.source ? '<span class="lead-source">' + esc(lead.source) + reports + '</span>' : '') + '</button>';
-  const rowHTML = e => '<button class="row story-link' + seenCls(e) + '" data-id="' + esc(e.id) + '" data-tone="' + esc(e.tone) + '"><i class="tone-dot ' + esc(e.tone) + '"></i><div><span class="place">' + esc(e.place) + (e.country && e.country !== e.place ? ', ' + esc(e.country) : '') + '</span><h4>' + esc(e.title) + '</h4></div></button>';
+  $('#lead').innerHTML = '<button class="lead story-link' + seenCls(lead) + '" data-id="' + esc(lead.id) + '" data-tone="' + esc(lead.tone) + '">' + kicker(lead) + (country ? '<span class="issue-date">'+editionDate(lead.editionDate)+'</span>' : '') + '<h2>' + esc(lead.title) + '</h2><p>' + esc(lead.what) + '</p>' + (lead.source ? '<span class="lead-source">' + esc(lead.source) + reports + '</span>' : '') + '</button>';
+  const rowHTML = e => '<button class="row story-link' + seenCls(e) + '" data-id="' + esc(e.id) + '" data-tone="' + esc(e.tone) + '"><i class="tone-dot ' + esc(e.tone) + '"></i><div><span class="place">' + (country ? editionDate(e.editionDate)+' · ' : '') + esc(e.place) + (e.country && e.country !== e.place ? ', ' + esc(e.country) : '') + '</span><h4>' + esc(e.title) + '</h4></div></button>';
   $('#secondary').innerHTML = top.length ? '<section class="region in-focus"><div class="region-head"><b>Top of your mix</b><span>' + top.length + '</span></div>' + top.map(rowHTML).join('') + '</section>' : '';
-  const groups = {}; others.forEach(e => (groups[e.continent] ||= []).push(e));
+  const groups = {}; others.forEach(e => (groups[country ? 'recent' : e.continent] ||= []).push(e));
   $('#story-list').innerHTML = Object.entries(groups).sort((a, b) => b[1].length - a[1].length).map(([c, list]) =>
-    '<section class="region"><div class="region-head"><b>' + (REGIONS[c] || 'Elsewhere') + '</b><span>' + list.length + '</span></div>' +
+    '<section class="region"><div class="region-head"><b>' + (country ? 'More headlines' : REGIONS[c] || 'Elsewhere') + '</b><span>' + list.length + '</span></div>' +
     list.map(rowHTML).join('') + '</section>').join('');
   $$('.story-link').forEach(b => {
     b.onclick = () => openStory(b.dataset.id);
@@ -219,6 +240,7 @@ function openStory(id, focus = true) {
   const stats = (e.stats || []).filter(s => s.v);
   $('#story-view').innerHTML = '<button class="back-button">← Back to the front page</button>' +
     '<div class="article-head"><div><span class="tone-pill" data-tone="' + esc(e.tone) + '">' + glyph(e) + TONES[e.tone] + '</span><div class="article-place">' + esc(e.flag || '') + ' ' + esc(e.place) + (e.country && e.country !== e.place ? ' · ' + esc(e.country) : '') + '</div></div></div>' +
+    (country ? '<span class="issue-date">Edition · '+editionDate(e.editionDate)+'</span>' : '') +
     '<h2 class="article-title">' + esc(e.title) + '</h2>' +
     [['What happened', e.what], ['Why it matters', e.why]].filter(x => x[1]).map(([h, p]) => '<section class="article-section"><h3>' + h + '</h3><p>' + esc(p) + '</p></section>').join('') +
     (stats.length ? '<div class="article-stats">' + stats.map(s => '<div><strong>' + esc(s.v) + '</strong><span>' + esc(s.l) + '</span></div>').join('') + '</div>' : '') +
@@ -230,7 +252,7 @@ function openStory(id, focus = true) {
   if (e.topic === 'economy') {
     const markets = document.createElement('a');
     markets.className = 'market-jump';
-    markets.href = 'markets/';
+    markets.href = '/markets/';
     markets.textContent = 'Explore market moves';
     $('.article-navigation').before(markets);
   }
@@ -343,7 +365,10 @@ $$('[data-filter]').forEach(b => b.onclick = () => { filter = b.dataset.filter; 
 $('#search').onfocus = () => tour.stop(true);
 $('#search').oninput = e => { query = e.target.value.trim().toLowerCase(); applyFilters(); };
 $('#region').onchange = e => {
-  region = e.target.value;
+  const target = e.target.value;
+  if (countryLinks.some(link => link.pathname === target)) { location.href = target; return; }
+  if (country) { location.href = target ? '/news/'+target.replace('_','-')+'/' : '/'; return; }
+  region = target;
   if (homeRegion) { location.href = region ? '/news/'+region.replace('_','-')+'/' : '/'; return; }
   applyFilters();
 };
@@ -587,7 +612,7 @@ const tour = {
     const e = this.queue[this.i % this.queue.length]; if (!e) return this.stop(); this.current = e.id;
     $$('.pin.is-tour').forEach(p => p.classList.remove('is-tour')); pinNodes.get(e.id)?.classList.add('is-tour');
     const card = $('#tour-card'); card.hidden = false; card.dataset.tone = e.tone; card.classList.remove('swap'); void card.offsetWidth; card.classList.add('swap');
-    $('#tour-kicker').innerHTML = kicker(e, true); $('#tour-title').textContent = e.title; $('#tour-summary').textContent = firstSentence(e.what);
+    $('#tour-kicker').innerHTML = kicker(e, true) + (country ? '<span class="issue-date">'+editionDate(e.editionDate)+'</span>' : ''); $('#tour-title').textContent = e.title; $('#tour-summary').textContent = firstSentence(e.what);
     $('#tour-step').textContent = (this.i % this.queue.length + 1) + ' of ' + this.queue.length + ' top stories';
     $('#tour-open').dataset.id = e.id;
     flyTo(e);
@@ -670,7 +695,7 @@ async function loadCoastlines() {
   }
 }
 const lead = filtered()[0];
-if (lead && homeRegion) {
+if (lead && (homeRegion || country)) {
   rotation = [-lead.lon, -lead.lat, 0]; zoom = 1.32;
 } else if (lead) rotation = [-lead.lon + 25, Math.max(-40, Math.min(40, -lead.lat * .6)), 0];
 await initEarth();

@@ -3,6 +3,9 @@ from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
 from functools import partial
 from threading import Thread
 from playwright.sync_api import sync_playwright
+from check_country import country_fixture
+from tempfile import TemporaryDirectory
+from pathlib import Path
 from mobile_audit import measure_mobile, check_touch
 
 class Quiet(SimpleHTTPRequestHandler):
@@ -79,5 +82,30 @@ with sync_playwright() as p:
     page.close()
     measure_mobile(browser, origin)
     check_touch(browser, origin)
+    with TemporaryDirectory() as tmp:
+        target = Path(tmp)/'site'
+        country_fixture(target)
+        local = ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(target)))
+        Thread(target=local.serve_forever,daemon=True).start()
+        root = 'http://127.0.0.1:'+str(local.server_port)
+        for width in (320,390,1360):
+            page=browser.new_page(viewport={'width':width,'height':844},reduced_motion='reduce')
+            page.set_default_timeout(8000)
+            page.goto(root+'/')
+            page.locator('#region').select_option('/news/usa/')
+            page.wait_for_url(root+'/news/usa/')
+            page.locator('#lead button').wait_for()
+            assert page.locator('#region').input_value()=='/news/usa/'
+            assert page.locator('#map-pins button').count()==3
+            assert page.locator('.story-link').count()==3
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+            page.locator('#lead button').click()
+            assert '4 Nov 2026' in page.locator('#story-view .issue-date').inner_text()
+            page.locator('.back-button').click()
+            page.locator('#region').select_option('')
+            page.wait_for_url(root+'/')
+            page.close()
+            print('Country globe passed at',width)
+        local.shutdown()
     browser.close()
 server.shutdown()
